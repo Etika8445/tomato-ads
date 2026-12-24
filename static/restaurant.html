@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tomato Ads: restaurant view</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f7;color:#222}
+ header{background:#d9381e;color:#fff;padding:14px 24px} header a{color:#fff;margin-left:18px}
+ main{max-width:1000px;margin:auto;padding:20px}
+ .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+ .card{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px #0002}
+ .big{font-size:24px;font-weight:700} small{color:#666} select{padding:8px;min-width:300px}
+</style></head><body>
+<header><b>Boost: your restaurant</b><a href="/">Ads team view</a></header>
+<main>
+<select id="sel"></select>
+<div class="kpis" id="kpis"></div>
+<div class="card"><b>Weekly Boost spend and clicks</b><canvas id="c1"></canvas></div><br>
+<div class="card"><b>Weekly delivered orders and orders linked to Boost clicks</b><canvas id="c2"></canvas></div>
+<p><small>"Orders linked to Boost" are delivered orders placed within 24 hours of a click by the same customer.
+City-level analysis suggests only about 1 in 4 to 1 in 5 such orders would not have happened anyway,
+so treat this return as an upper bound.</small></p>
+</main>
+<script>
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+let c1,c2;
+fetch('/api/dash/restaurants').then(r=>r.json()).then(list=>{
+ sel.innerHTML=list.map(r=>`<option value="${r.restaurant_id}">${r.name} (${r.city})</option>`).join('');
+ load(); sel.onchange=load;
+});
+function load(){
+ fetch('/api/dash/restaurant/'+sel.value).then(r=>r.json()).then(d=>{
+  const w=d.weekly, clicks=w.reduce((a,x)=>a+x.clicks,0);
+  const items=[['Boost spend',inr(d.spend)],['Clicks',clicks.toLocaleString()],
+   ['Avg cost per click',clicks?inr(d.spend/clicks):'n/a'],
+   ['Linked orders',w.reduce((a,x)=>a+x.converted_clicks,0).toLocaleString()],
+   ['Naive return (upper bound)',d.naive_roas?d.naive_roas.toFixed(2)+'x':'n/a']];
+  kpis.innerHTML=items.map(x=>`<div class="card"><small>${x[0]}</small><div class="big">${x[1]}</div></div>`).join('');
+  [c1,c2].forEach(c=>c&&c.destroy());
+  const L=w.map(x=>x.week_num);
+  c1=new Chart(document.getElementById('c1'),{type:'bar',data:{labels:L,datasets:[{label:'spend (₹)',data:w.map(x=>x.spend),backgroundColor:'#d9381e'},{label:'clicks',type:'line',data:w.map(x=>x.clicks),borderColor:'#555'}]}});
+  c2=new Chart(document.getElementById('c2'),{type:'line',data:{labels:L,datasets:[{label:'delivered orders',data:w.map(x=>x.orders),borderColor:'#d9381e'}]}});
+ });
+}
+</script></body></html>

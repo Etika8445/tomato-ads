@@ -1,0 +1,7 @@
+.venv/
+data/raw/
+data/*.duckdb
+!data/tomato_deploy.duckdb
+data/tmp/
+data/*_output.txt
+__pycache__/

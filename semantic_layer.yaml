@@ -1,0 +1,168 @@
+version: 1
+conventions:
+  week: Monday-start weeks counted from 6 Apr 2026 (week 21 = 24-30 Aug)
+  gmv: items value of delivered orders only
+  attribution: delivered order by the same customer at the same restaurant within 24h after a click
+  city: canonical city from the restaurants table
+
+tables:
+  sem_orders:
+    dimensions: [city, cuisine, week_num, platform, app_version, payment_method, restaurant_id, restaurant_name, order_date]
+  sem_clicks:
+    dimensions: [city, cuisine, week_num, platform, restaurant_id, restaurant_name]
+  sem_impressions:
+    dimensions: [city, cuisine, week_num, restaurant_id, restaurant_name]
+
+dimensions:
+  city:
+    columns: [city]
+    label_column: city
+    match: '\b(?:by|per|each|every|which|across)\s+(?:city|cities)\b|\bcity[- ]wise\b'
+  cuisine:
+    columns: [cuisine]
+    label_column: cuisine
+    match: '\b(?:by|per|each|every|which)\s+cuisines?\b'
+  week:
+    columns: [week_num]
+    label_column: week_num
+    match: '\b(?:by|per|each|every|which)\s+week\b|\bweekly\b|\bweek[- ]wise\b'
+  platform:
+    columns: [platform]
+    label_column: platform
+    match: '\b(?:by|per|each|every|which)\s+platform\b'
+  app_version:
+    columns: [app_version]
+    label_column: app_version
+    match: '\b(?:by|per|each|every|which)\s+app[ _]versions?\b'
+  payment_method:
+    columns: [payment_method]
+    label_column: payment_method
+    match: '\b(?:by|per|each|every|which)\s+payment[ _]methods?\b'
+  restaurant:
+    columns: [restaurant_id, restaurant_name]
+    label_column: restaurant_name
+    match: '\b(?:by|per|each|every|which)\s+restaurants?\b|\btop\s+restaurants?\b'
+
+metrics:
+  # ---- ratios (order matters: first match wins) ----
+  viewable_ctr:
+    label: CTR on viewable impressions
+    type: ratio
+    numerator: clicks
+    denominator: viewable_impressions
+    format: pct
+    match: 'viewable'
+    definition: clicks / viewable impressions
+  roas:
+    label: Naive (sales) ROAS
+    type: ratio
+    numerator: attributed_gmv
+    denominator: ad_spend
+    format: x
+    match: '\broas\b|return on ad spend'
+    definition: GMV of orders attributed to a click (24h, each order once) / ad spend. Not causal.
+  ctr:
+    label: CTR
+    type: ratio
+    numerator: clicks
+    denominator: impressions
+    format: pct
+    match: '\bctr\b|click[- ]through'
+    definition: clicks / served impressions
+  conversion_rate:
+    label: Click-to-order conversion rate
+    type: ratio
+    numerator: converted_clicks
+    denominator: clicks
+    format: pct
+    match: 'conversion|convert|led to an order|lead to an order'
+    definition: share of clicks followed by a delivered order from the same customer at that restaurant within 24h
+  aov:
+    label: Average order value
+    type: ratio
+    numerator: gmv
+    denominator: orders
+    format: inr2
+    match: 'average order value|\baov\b'
+    definition: GMV / delivered orders
+  payment_failure_rate:
+    label: Payment failure rate
+    type: ratio
+    numerator: failed_payments
+    denominator: order_attempts
+    format: pct
+    match: 'payment[_ ]fail|failed (?:at )?payment|failed payments'
+    definition: payment_failed attempts / all deduplicated order attempts
+  cancel_rate:
+    label: Cancellation rate
+    type: ratio
+    numerator: cancelled_orders
+    denominator: order_attempts
+    format: pct
+    match: 'cancel'
+    definition: cancelled attempts / all deduplicated order attempts
+
+  # ---- base metrics ----
+  ad_spend:
+    label: Ad spend
+    table: sem_clicks
+    expr: "SUM(cost_inr)"
+    format: inr
+    match: '\bad spend\b|\bboost spend\b|\bspend\b|\bspent\b|\bad cost'
+    definition: sum of cost_inr over all Boost clicks
+  impressions:
+    label: Impressions (served)
+    table: sem_impressions
+    expr: "SUM(impressions)"
+    format: count
+    match: 'impression'
+  clicks:
+    label: Clicks
+    table: sem_clicks
+    expr: "COUNT(*)"
+    format: count
+    match: '\bclicks?\b'
+  gmv:
+    label: GMV
+    table: sem_orders
+    expr: "SUM(gmv_inr)"
+    format: inr
+    match: '\bgmv\b|revenue|sales value'
+    definition: items value of delivered orders (before discounts and delivery fees)
+  order_attempts:
+    label: Order attempts
+    table: sem_orders
+    expr: "COUNT(*)"
+    format: count
+    match: 'order attempts|attempts'
+  orders:
+    label: Delivered orders
+    table: sem_orders
+    expr: "COUNT(*) FILTER (WHERE is_delivered)"
+    format: count
+    match: '\borders?\b'
+  viewable_impressions:
+    label: Viewable impressions
+    table: sem_impressions
+    expr: "SUM(viewable_impressions)"
+    format: count
+  attributed_gmv:
+    label: Attributed GMV
+    table: sem_orders
+    expr: "SUM(attributed_gmv_inr)"
+    format: inr
+  cancelled_orders:
+    label: Cancelled orders
+    table: sem_orders
+    expr: "COUNT(*) FILTER (WHERE is_cancelled)"
+    format: count
+  failed_payments:
+    label: Payment-failed orders
+    table: sem_orders
+    expr: "COUNT(*) FILTER (WHERE is_failed)"
+    format: count
+  converted_clicks:
+    label: Converted clicks
+    table: sem_clicks
+    expr: "COUNT(*) FILTER (WHERE is_converted)"
+    format: count

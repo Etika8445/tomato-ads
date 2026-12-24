@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tomato Ads: ads team</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f7;color:#222}
+ header{background:#d9381e;color:#fff;padding:14px 24px} header a{color:#fff;margin-left:18px}
+ main{max-width:1100px;margin:auto;padding:20px}
+ .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+ .card{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px #0002}
+ .big{font-size:26px;font-weight:700} .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+ @media(max-width:800px){.grid{grid-template-columns:1fr}} small{color:#666}
+ input{width:75%;padding:8px} button{padding:8px 14px} pre{white-space:pre-wrap;background:#f0f0f0;padding:8px;border-radius:6px;font-size:12px}
+</style></head><body>
+<header><b>Tomato Ads: Boost performance</b><a href="/static/restaurant.html">Restaurant view</a></header>
+<main>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+ <div class="card"><b>Naive vs incremental ROAS</b><canvas id="roas"></canvas>
+  <small>Incremental = difference-in-differences, 95% CI in the text below.</small><div id="roastext"></div></div>
+ <div class="card"><b>Weekly delivered orders: early vs late cities</b><canvas id="cohort"></canvas>
+  <small>Early cities launched in week 9, late cities in week 17.</small></div>
+ <div class="card"><b>Kolkata weekly GMV and payment-failure rate</b><canvas id="kol"></canvas>
+  <small>Week 21: Android 7.4.0 UPI failures.</small></div>
+ <div class="card"><b>CTR by city (served impressions)</b><canvas id="ctr"></canvas></div>
+</div>
+<div class="card" style="margin-top:14px"><b>Ask the analyst</b><br><br>
+ <input id="q" placeholder="e.g. What is the CTR in Mumbai?"> <button onclick="ask()">Ask</button>
+ <div id="ans" style="margin-top:10px"></div><canvas id="achart" height="90"></canvas></div>
+</main>
+<script>
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+fetch('/api/dash/ads').then(r=>r.json()).then(d=>{
+ const k=d.kpi, i=d.incremental;
+ const naive=k.attributed_gmv/k.spend;
+ const items=[['GMV',inr(k.gmv)],['Ad spend',inr(k.spend)],['CTR',(k.clicks/k.impressions*100).toFixed(2)+'%'],
+  ['Naive ROAS',naive.toFixed(2)+'x'],['Incremental ROAS',i.inc_roas.estimate.toFixed(2)+'x']];
+ document.getElementById('kpis').innerHTML=items.map(x=>`<div class="card"><small>${x[0]}</small><div class="big">${x[1]}</div></div>`).join('');
+ new Chart(roas,{type:'bar',data:{labels:['Naive (24h)','Incremental'],datasets:[{data:[naive,i.inc_roas.estimate],backgroundColor:['#999','#d9381e']}]},options:{plugins:{legend:{display:false}}}});
+ document.getElementById('roastext').innerHTML=`<p>Incremental ROAS ${i.inc_roas.estimate.toFixed(2)}x (95% CI ${i.inc_roas.ci_low.toFixed(2)} to ${i.inc_roas.ci_high.toFixed(2)}). Revenue basis, not profit.</p>`;
+ const wk=[...new Set(d.cohort.map(r=>r.week_num))];
+ const ser=c=>wk.map(w=>(d.cohort.find(r=>r.week_num==w&&r.cohort==c)||{}).orders);
+ new Chart(cohort,{type:'line',data:{labels:wk,datasets:[{label:'early (4 cities)',data:ser('early'),borderColor:'#d9381e'},{label:'late (5 cities)',data:ser('late'),borderColor:'#555'}]}});
+ new Chart(kol,{type:'bar',data:{labels:d.kolkata.map(r=>r.week_num),datasets:[{label:'GMV',data:d.kolkata.map(r=>r.gmv),backgroundColor:'#bbb',yAxisID:'y'},{label:'payment failure rate',type:'line',data:d.kolkata.map(r=>r.fail_rate),borderColor:'#d9381e',yAxisID:'y1'}]},options:{scales:{y1:{position:'right',grid:{drawOnChartArea:false}}}}});
+ new Chart(ctr,{type:'bar',data:{labels:d.ctr.map(r=>r.city),datasets:[{data:d.ctr.map(r=>r.ctr*100),backgroundColor:'#d9381e'}]},options:{plugins:{legend:{display:false}}}});
+});
+let ac;
+async function ask(){
+ const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value})});
+ const j=await r.json();
+ document.getElementById('ans').innerHTML=`<p>${j.answer}</p><pre>${j.sql||'(no SQL run)'}</pre>`;
+ if(ac)ac.destroy();
+ if(j.chart)ac=new Chart(achart,{type:j.chart.type,data:{labels:j.chart.x,datasets:[{label:j.chart.metric,data:j.chart.y,backgroundColor:'#d9381e',borderColor:'#d9381e'}]}});
+}
+document.getElementById('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+</script></body></html>
