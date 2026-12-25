@@ -1,0 +1,69 @@
+# Tomato Ads: is restaurant advertising actually incremental?
+
+**Live app:** https://tomato-ads-7esg.onrender.com/ (analyst: POST /api/ask, docs: /docs)
+**Executive readout (PDF):** docs/executive_readout.pdf
+
+## Headline findings
+- Sales' 3x ROAS reproduces as a *naive* number: 3.12x overall (24h attribution), 3.00x in the DiD window.
+- Difference-in-differences on the staggered rollout gives **+1.8% orders** (95% CI -0.4% to +4.0%),
+  i.e. **incremental ROAS 0.55x** (CI -0.13x to 1.22x). The second launch replicates it (+2.3% to +3.0%).
+  Incremental ROAS is revenue-based, not profit.
+- The week-21 Kolkata dip (-₹396K, -20.9%) is a payment bug: Android 7.4.0 UPI failed 64.5% of the time.
+  About **₹340K** lost (bottom-up ₹340K, top-down ₹363K). All-India GMV still rose 0.67%.
+
+## Repo layout
+| Path | Purpose |
+|---|---|
+| `sql/` | Load, profile, data-quality, staging, marts, DiD, week-21 scripts |
+| `docs/metric_definitions.md`, `docs/data_dictionary.md` | Metric definitions and ambiguity decisions |
+| `semantic_layer.yaml` | Metric/dimension definitions used by the analyst |
+| `agent/` | Rule-based text-to-SQL analyst, tests |
+| `app.py`, `dashboards.py`, `static/` | API and the two dashboards |
+| `data/tomato_deploy.duckdb` | Slim database used by the live app |
+
+## Rebuild
+1. Put the CSVs in `data/raw/`.
+2. Run in order: `load_data.py`, `build_staging.py`, `build_attribution.py`, `build_marts.py`,
+   `build_semantic_tables.py`, `build_deploy_db.py`.
+3. `uvicorn app:app --port 8000`
+
+## M1 data model and tests
+Star schema (dim_city, dim_date, dim_restaurant, dim_campaign, dim_city_calendar; fct_orders, fct_clicks,
+fct_impressions, fct_sessions, fct_attributed_orders). 45 tests pass, 3 documented warnings, 0 failures
+(unique, not null, relationships, accepted values, reconciliation to answers).
+
+## M2 answers to the 15 questions
+| # | Question | Answer |
+|---|---|---|
+| 1 | Total GMV | ₹440,228,493 (delivered, items value) |
+| 2 | Restaurants that ran Boost | 411 |
+| 3 | Overall CTR | 2.29% (served); 3.52% viewable |
+| 4 | Clicks leading to an order | 5.25% (24h); 6.26% (3 days); 6.44% (7 days) |
+| 5 | Total ad spend | ₹7,774,394.02 |
+| 6 | ROAS the way sales measures it | 3.12x (24h); 3.72x (3 days); 3.79x (7 days) |
+| 7 | City with highest CTR | Ahmedabad, 3.33% |
+| 8 | Cuisine converting best | Pizza, 5.97% |
+| 9 | AOV after launch, Boost vs not | ₹573.55 vs ₹573.92: no difference |
+| 10 | Kolkata lowest GMV week | Week 21 (24-30 Aug), ₹1,498,844, down ₹396,176 (-20.9%) |
+| 11 | Cancelled / payment failed | 3.95% / 1.59% of order attempts |
+| 12 | Top Boost spender | Che Street Food Kitchen 93 (RCHE093), ₹40,783.67 |
+| 13 | Top 10% advertisers' share of spend | 18.8% (top 41 of 411); 19.3% if top 42 |
+| 14 | All-India GMV, week 21 vs 20 | +₹114,736 (+0.67%) |
+| 15 | Distinct customers: click then order | 43,177 (any later delivered order); 34,483 within 24h |
+
+SQL for each is in `sql/q1_q5.py`, `sql/build_attribution.py`, `sql/q7_q15.py`.
+Q15 has no time window in the question, so the headline is unbounded. The 24h figure is shown alongside.
+
+## M6 analyst accuracy
+- Own test set (20 questions, `agent/test_agent.py`): 20/20.
+  Caveat: I wrote these questions and their expected values from the same analysis, so this
+  measures reproduction, not generalisation.
+- Unseen-phrasing stress test (20 questions, `agent/stress_test.py`): FILL IN YOUR RESULT HERE.
+- Known failure: FILL IN THE WRONG ANSWER FROM STEP 1 (question, wrong output, cause, fix).
+- Safety: SELECT-only validator, table allowlist, read-only database connection, write requests refused.
+- Ambiguity: "ROAS" without qualifier asks naive vs incremental; relative dates ("last month") ask for a week number.
+
+## Method notes and limits
+- Attribution is inferred (customer + restaurant + 24h after click); the data has no order-to-click link.
+- Only 9 cities, so DiD intervals are wide; permutation p = 0.127; the regression p = 0.008 is over-confident with 9 clusters.
+- The analyst is rule-based (no LLM). The semantic layer can be handed to an LLM later.
