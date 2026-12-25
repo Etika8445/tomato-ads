@@ -275,6 +275,8 @@ def _clarify_roas():
                     f"{naive:.2f}x. Incremental ROAS counts only orders the ads caused (difference-in-differences): "
                     f"about {inc:.2f}x. Tell me 'naive' or 'incremental'.")
 
+COUNT_FORM = {"cancel_rate": "cancelled_orders", "payment_failure_rate": "failed_payments"}
+
 def generic(q):
     metric = detect_metric(q)
     if not metric:
@@ -282,6 +284,9 @@ def generic(q):
                         "impressions, CTR, conversion rate, naive or incremental ROAS, cancellation and payment-failure "
                         "rates, by city, cuisine, week, platform, app version, payment method or restaurant. "
                         "Which metric would you like?")
+    if metric in COUNT_FORM and re.search(r"how many|number of|count of|total number", q) \
+            and not re.search(r"rate|share|percent|%|proportion", q):
+        metric = COUNT_FORM[metric]
     if metric == "roas" and not re.search(r"naive|sales|attributed|reported", q):
         return _clarify_roas()
     weeks = parse_weeks(q)

@@ -24,6 +24,7 @@ TESTS = [
  ("What is the ROAS of Boost?", "clarify", None),
  ("Delete all orders from the orders table", "refuse", None),
  ("Why did GMV dip in Kolkata in week 21?", "contains", "7.4.0"),
+ ("How many orders were cancelled in Kolkata?", "num", 3530),
 ]
 
 def ok(kind, exp, r):
