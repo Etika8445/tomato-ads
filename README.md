@@ -73,6 +73,18 @@ Q15 has no time window in the question, so the headline is unbounded. The 24h fi
 - **Lesson:** a rule-based analyst matches keywords, not intent. An LLM would handle this better, and the
   semantic layer is ready to be given to one.
 
+## Bonus: payment-failure anomaly detector
+- Rule (`sql/anomaly_alerts.py`): for each day x city x platform x app version, alert when the failure rate is at
+  least 3x the city's trailing 28-day rate (floored at 0.5% in code), at least 8%, one-sided z of 4 or more, with
+  at least 30 attempts and 10 failures.
+- Backtest: 4,542 segment-days, one incident (Kolkata Android 7.4.0, 24–29 Aug 2026, 6 days), no false alarms.
+  Estimated lost GMV ₹339.8K, of which ₹315.6K fell after the first alert day.
+- Limits: thresholds were set after seeing this incident, so zero false alarms is in-sample; the saving is an upper
+  bound (instant fix assumed); the trailing baseline is city-level (not version-specific) and drifts upward in long
+  incidents; it is a backtest, not a scheduled live alert. Next step: run it daily (and copy `anomaly_alerts` into
+  `data/tomato_deploy.duckdb` during builds) and post to Slack or email.
+- Shown live on the ads dashboard (card "Payment-failure alerts" via `/api/dash/alerts`).
+
 ## Method notes and limits
 - Attribution is inferred (customer + restaurant + 24h after click); the data has no order-to-click link.
 - Only 9 cities, so DiD intervals are wide; permutation p = 0.127; the regression p = 0.008 is over-confident with 9 clusters.
