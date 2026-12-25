@@ -12,7 +12,7 @@ METRICS, TABLES, DIMS = SEM["metrics"], SEM["tables"], SEM["dimensions"]
 ALLOWED_TABLES = set(TABLES) | {
     "dim_city", "dim_campaign", "dim_restaurant", "dim_date", "dim_city_calendar",
     "fct_orders", "fct_clicks", "fct_impressions", "fct_sessions",
-    "fct_attributed_orders", "analysis_results"}
+    "fct_attributed_orders", "analysis_results","anomaly_alerts"}
 FORBIDDEN = re.compile(
     r"\b(insert|update|delete|drop|alter|create|attach|detach|copy|export|import|pragma|"
     r"call|install|load|set|truncate|replace|grant|vacuum|read_csv|read_parquet|read_text|glob)\b", re.I)

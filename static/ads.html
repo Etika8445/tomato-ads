@@ -22,6 +22,10 @@
   <small>Week 21: Android 7.4.0 UPI failures.</small></div>
  <div class="card"><b>CTR by city (served impressions)</b><canvas id="ctr"></canvas></div>
 </div>
+<div class="card" style="margin-top:14px"><b>Payment-failure alerts (backtest)</b>
+ <div id="alerts"><small>loading...</small></div>
+ <small>Rule: failure rate at least 3x the city's trailing 28-day rate, at least 8%, z of 4 or more, at least 30 attempts.</small>
+</div>
 <div class="card" style="margin-top:14px"><b>Ask the analyst</b><br><br>
  <input id="q" placeholder="e.g. What is the CTR in Mumbai?"> <button onclick="ask()">Ask</button>
  <div id="ans" style="margin-top:10px"></div><canvas id="achart" height="90"></canvas></div>
@@ -41,6 +45,12 @@ fetch('/api/dash/ads').then(r=>r.json()).then(d=>{
  new Chart(cohort,{type:'line',data:{labels:wk,datasets:[{label:'early (4 cities)',data:ser('early'),borderColor:'#d9381e'},{label:'late (5 cities)',data:ser('late'),borderColor:'#555'}]}});
  new Chart(kol,{type:'bar',data:{labels:d.kolkata.map(r=>r.week_num),datasets:[{label:'GMV',data:d.kolkata.map(r=>r.gmv),backgroundColor:'#bbb',yAxisID:'y'},{label:'payment failure rate',type:'line',data:d.kolkata.map(r=>r.fail_rate),borderColor:'#d9381e',yAxisID:'y1'}]},options:{scales:{y1:{position:'right',grid:{drawOnChartArea:false}}}}});
  new Chart(ctr,{type:'bar',data:{labels:d.ctr.map(r=>r.city),datasets:[{data:d.ctr.map(r=>r.ctr*100),backgroundColor:'#d9381e'}]},options:{plugins:{legend:{display:false}}}});
+});
+fetch('/api/dash/alerts').then(r=>r.json()).then(a=>{
+ document.getElementById('alerts').innerHTML = a.length ?
+  '<table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align=left>Segment</th><th align=left>First alert</th><th>Days</th><th>Peak fail rate</th><th>Lost GMV</th></tr>'+
+  a.map(x=>`<tr><td>${x.city} / ${x.platform} ${x.app_version}</td><td>${x.first_day}</td><td align=center>${x.alert_days}</td><td align=center>${(x.peak_fail_rate*100).toFixed(0)}%</td><td align=center>${inr(x.lost_gmv_inr)}</td></tr>`).join('')+'</table>'
+  : 'No alerts.';
 });
 let ac;
 async function ask(){

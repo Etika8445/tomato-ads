@@ -50,3 +50,7 @@ def restaurant(rid: str):
     attr = sum(w["attributed_gmv"] for w in weekly)
     return {"weekly": weekly, "spend": spend, "attributed_gmv": attr,
             "naive_roas": attr / spend if spend else None}
+
+@router.get("/api/dash/alerts")
+def alerts():
+    return q("SELECT * FROM anomaly_alerts ORDER BY first_day")
