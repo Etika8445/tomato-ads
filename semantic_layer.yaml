@@ -41,7 +41,7 @@ dimensions:
   restaurant:
     columns: [restaurant_id, restaurant_name]
     label_column: restaurant_name
-    match: '\b(?:by|per|each|every|which)\s+restaurants?\b|\btop\s+restaurants?\b'
+    match: '\b(?:by|per|each|every|which)\s+restaurants?\b|\btop\s+(?:\d+\s+)?restaurants?\b'
 
 metrics:
   # ---- ratios (order matters: first match wins) ----

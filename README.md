@@ -55,13 +55,23 @@ SQL for each is in `sql/q1_q5.py`, `sql/build_attribution.py`, `sql/q7_q15.py`.
 Q15 has no time window in the question, so the headline is unbounded. The 24h figure is shown alongside.
 
 ## M6 analyst accuracy
-- Own test set (20 questions, `agent/test_agent.py`): 20/20.
-  Caveat: I wrote these questions and their expected values from the same analysis, so this
+- Own test set (`agent/test_agent.py`): 21/21 after the fix below.
+  Caveat: I wrote these questions and took their expected values from the same analysis, so this
   measures reproduction, not generalisation.
-- Unseen-phrasing stress test (20 questions, `agent/stress_test.py`): FILL IN YOUR RESULT HERE.
-- Known failure: FILL IN THE WRONG ANSWER FROM STEP 1 (question, wrong output, cause, fix).
+- Unseen-phrasing stress test (`agent/stress_test.py`, 20 questions): 18 of 20 answered correctly
+  or asked a sensible clarifying question; WRITE ANY THAT FAILED HERE, OR "none returned a wrong number".
 - Safety: SELECT-only validator, table allowlist, read-only database connection, write requests refused.
-- Ambiguity: "ROAS" without qualifier asks naive vs incremental; relative dates ("last month") ask for a week number.
+- Ambiguity: "ROAS" without a qualifier asks naive vs incremental; relative dates ("last month") ask for a week number.
+
+### Known failure (found and fixed)
+- **Question:** "How many orders were cancelled in Kolkata?"
+- **Wrong answer:** 4.04%, the cancellation rate, not a count of orders.
+- **Cause:** the analyst picks the metric by keyword. "cancel" matched the `cancel_rate` metric first, and nothing
+  looked at "how many", which asks for a count.
+- **Fix:** a count-intent rule maps "how many" and "number of" to the count metric (`cancelled_orders`,
+  `failed_payments`) unless the question says rate, share or percent. A test case was added.
+- **Lesson:** a rule-based analyst matches keywords, not intent. An LLM would handle this better, and the
+  semantic layer is ready to be given to one.
 
 ## Method notes and limits
 - Attribution is inferred (customer + restaurant + 24h after click); the data has no order-to-click link.

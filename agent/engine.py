@@ -277,6 +277,12 @@ def _clarify_roas():
 
 COUNT_FORM = {"cancel_rate": "cancelled_orders", "payment_failure_rate": "failed_payments"}
 
+def _chg(diff, kind):
+    if kind == "pct":
+        return f"{diff*100:+.2f} percentage points"
+    s = _fmt(abs(diff), kind)
+    return s if diff >= 0 else "-" + s
+
 def generic(q):
     metric = detect_metric(q)
     if not metric:
@@ -310,7 +316,9 @@ def generic(q):
     rank = "desc" if re.search(r"\b(highest|most|top|best|largest|biggest|maximum|greatest)\b", q) else \
            "asc" if re.search(r"\b(lowest|least|worst|fewest|smallest|minimum)\b", q) else None
     use_rank = rank if (dim and not compare) else None
-    sql = build_sql(metric, dim_cols, flt, order=use_rank, limit=5 if use_rank else 60 if dim else None)
+    mtop = re.search(r"\btop (\d{1,2})\b", q)
+    topn = int(mtop.group(1)) if mtop else 5
+    sql = build_sql(metric, dim_cols, flt, order=use_rank, limit=topn if use_rank else 60 if dim else None)
     cols, rows = run_sql(sql)
     m, kind = METRICS[metric], METRICS[metric]["format"]
     defn = f" ({m['definition']})" if m.get("definition") else ""
@@ -321,13 +329,13 @@ def generic(q):
     if compare:
         d = {int(r[0]): float(r[-1]) for r in rows}
         cur, base = weeks[0], weeks[1]
-        if "from week" in q:
-            cur, base = base, cur
+        if "from week" in q or re.search(r"\bvs\.?\b|versus",q):
+            cur, base = weeks[1], weeks[0]
         if cur not in d or base not in d:
             return _result("One of those weeks has no data.", None, sql)
         diff, pct = d[cur] - d[base], d[cur] / d[base] - 1
         return _result(f"{m['label']}{scope}: week {base} = {_fmt(d[base], kind)}, week {cur} = {_fmt(d[cur], kind)}; "
-                       f"change {_fmt(diff, kind) if diff >= 0 else '-' + _fmt(-diff, kind)} ({pct*100:+.2f}%).{defn}",
+                       f"change {_chg(diff, kind)} ({pct*100:+.2f}%).{defn}",
                        round(pct, 6), sql, {"type": "bar", "x": [f"week {base}", f"week {cur}"],
                                             "y": [d[base], d[cur]], "metric": m["label"]})
     if not dim:

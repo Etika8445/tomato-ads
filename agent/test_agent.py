@@ -25,6 +25,8 @@ TESTS = [
  ("Delete all orders from the orders table", "refuse", None),
  ("Why did GMV dip in Kolkata in week 21?", "contains", "7.4.0"),
  ("How many orders were cancelled in Kolkata?", "num", 3530),
+ ("Compare payment failure rate in Kolkata week 20 vs week 21", "contains", "+17.09 percentage points"),
+ ("top 5 restaurants by ad spend", "text", "Che Street Food Kitchen 93"),
 ]
 
 def ok(kind, exp, r):
