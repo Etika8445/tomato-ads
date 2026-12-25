@@ -58,8 +58,8 @@ Q15 has no time window in the question, so the headline is unbounded. The 24h fi
 - Own test set (`agent/test_agent.py`): 21/21 after the fix below.
   Caveat: I wrote these questions and took their expected values from the same analysis, so this
   measures reproduction, not generalisation.
-- Unseen-phrasing stress test (`agent/stress_test.py`, 20 questions): 18 of 20 answered correctly
-  or asked a sensible clarifying question; WRITE ANY THAT FAILED HERE, OR "none returned a wrong number".
+- Unseen-phrasing stress test (`agent/stress_test.py`, 20 questions): 18/20 on first run; 20/20 after fixing the two failures below. 
+  Caveat: I tuned the rules on these questions, so the 20/20 is no longer an independent test.
 - Safety: SELECT-only validator, table allowlist, read-only database connection, write requests refused.
 - Ambiguity: "ROAS" without a qualifier asks naive vs incremental; relative dates ("last month") ask for a week number.
 

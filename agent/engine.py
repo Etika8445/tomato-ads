@@ -334,10 +334,12 @@ def generic(q):
         if cur not in d or base not in d:
             return _result("One of those weeks has no data.", None, sql)
         diff, pct = d[cur] - d[base], d[cur] / d[base] - 1
+        rel = f"relative change {pct*100:+.1f}%" if kind == "pct" else f"{pct*100:+.2f}%"
         return _result(f"{m['label']}{scope}: week {base} = {_fmt(d[base], kind)}, week {cur} = {_fmt(d[cur], kind)}; "
-                       f"change {_chg(diff, kind)} ({pct*100:+.2f}%).{defn}",
-                       round(pct, 6), sql, {"type": "bar", "x": [f"week {base}", f"week {cur}"],
-                                            "y": [d[base], d[cur]], "metric": m["label"]})
+                        f"change {_chg(diff, kind)} ({rel}).{defn}",
+                        round(diff, 6) if kind == "pct" else round(pct, 6), sql,
+                        {"type": "bar", "x": [f"week {base}", f"week {cur}"],
+                        "y": [d[base], d[cur]], "metric": m["label"]})
     if not dim:
         v = float(rows[0][-1])
         return _result(f"{m['label']}{scope}: {_fmt(v, kind)}.{defn}", round(v, 6), sql)
@@ -350,7 +352,7 @@ def generic(q):
     top_label = str(dict(zip(cols, rows[0]))[lab_col])
     if use_rank:
         word = "highest" if rank == "desc" else "lowest"
-        rest = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[1:4])
+        rest = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[1:])
         return _result(f"{labels[0]} has the {word} {m['label']}{scope}: {_fmt(vals[0], kind)}. Next: {rest}.{defn}",
                        top_label, sql, chart)
     listing = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[:12])
