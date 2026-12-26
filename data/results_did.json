@@ -1,0 +1,44 @@
+{
+  "inc_roas": {
+    "estimate": 0.5546,
+    "ci_low": -0.1297,
+    "ci_high": 1.2244,
+    "note": "Difference-in-differences, 4 early vs 5 not-yet-launched cities, weeks 9-16",
+    "source": "sql/did.py"
+  },
+  "inc_effect_pct": {
+    "estimate": 1.7641,
+    "ci_low": -0.4039,
+    "ci_high": 3.9794,
+    "note": "Effect on delivered orders in percent, 95 pct CI",
+    "source": "sql/did.py"
+  },
+  "inc_orders": {
+    "estimate": 1839.0168,
+    "ci_low": -430.238,
+    "ci_high": 4059.9257,
+    "note": "Incremental delivered orders in the early cities, weeks 9-16",
+    "source": "sql/did.py"
+  },
+  "naive_roas_did_window": {
+    "estimate": 3.004,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Naive 24h ROAS in the same cities and weeks",
+    "source": "sql/did.py"
+  },
+  "replication_effect_pct": {
+    "estimate": 2.2489,
+    "ci_low": 0.6049,
+    "ci_high": 3.9198,
+    "note": "Second launch: 5 late cities vs 4 live cities, weeks 17-20",
+    "source": "sql/did.py"
+  },
+  "perm_p_value": {
+    "estimate": 0.127,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Permutation test p-value over 126 labelings of the first launch",
+    "source": "sql/did.py"
+  }
+}

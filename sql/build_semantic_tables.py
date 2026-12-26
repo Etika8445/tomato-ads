@@ -1,10 +1,21 @@
+import glob, json, os, sys
 import duckdb
+
+FILES = ["data/results_did.json", "data/results_week21.json"]
+missing = [f for f in FILES if not os.path.exists(f)]
+if missing:
+    sys.exit(f"Missing {missing}. Run sql/did.py and sql/m4_week21.py first.")
+RESULTS = {}
+for f in FILES:
+    with open(f) as fh:
+        RESULTS.update(json.load(fh))
 
 con = duckdb.connect("data/tomato.duckdb")
 con.execute("SET memory_limit='2GB'")
 con.execute("SET threads=2")
 con.execute("SET temp_directory='data/tmp'")
 
+# ---------- flat tables the analyst queries (joins done once, flags precomputed) ----------
 con.execute("""
 CREATE OR REPLACE TABLE sem_orders AS
 SELECT o.order_id, o.city, r.cuisine, o.restaurant_id, r.name AS restaurant_name,
@@ -34,28 +45,49 @@ SELECT i.campaign_id, i.date, i.week_num, i.city, r.cuisine, i.restaurant_id,
 FROM fct_impressions i
 JOIN dim_restaurant r ON r.restaurant_id = i.restaurant_id""")
 
-# Results of the statistical analyses (copied from did.py, did2.py, m4_week21.py outputs).
+# ---------- saved statistical results, with their source ----------
 con.execute("""
 CREATE OR REPLACE TABLE analysis_results (
-  metric_key VARCHAR, estimate DOUBLE, ci_low DOUBLE, ci_high DOUBLE, note VARCHAR)""")
-con.execute("""
-INSERT INTO analysis_results VALUES
- ('inc_roas', 0.55, -0.13, 1.22, 'Difference-in-differences, 4 early vs 5 late cities, weeks 9-16 (did.py)'),
- ('inc_effect_pct', 1.76, -0.40, 3.98, 'Effect on delivered orders in percent, 95 pct CI (did.py)'),
- ('inc_orders', 1839, -430, 4060, 'Incremental delivered orders in early cities, weeks 9-16 (did.py)'),
- ('naive_roas_did_window', 3.00, NULL, NULL, 'Naive 24h ROAS, same cities and weeks (did.py)'),
- ('replication_effect_pct', 2.25, 0.60, 3.92, 'Second launch, late cities weeks 17-20 (did2.py)'),
- ('wk21_gmv_drop', 396176, NULL, NULL, 'Kolkata GMV week 20 to 21 (m4_week21.py)'),
- ('wk21_lost_gmv', 339659, NULL, NULL, 'Bottom-up: excess UPI failures on Android 7.4.0 (m4_week21.py)'),
- ('wk21_lost_gmv_topdown', 362558, NULL, NULL, 'Top-down: Kolkata share of national GMV (m4_week21.py)')""")
+  metric_key VARCHAR, estimate DOUBLE, ci_low DOUBLE, ci_high DOUBLE, note VARCHAR, source VARCHAR)""")
+for key, v in RESULTS.items():
+    con.execute("INSERT INTO analysis_results VALUES (?, ?, ?, ?, ?, ?)",
+                [key, v["estimate"], v.get("ci_low"), v.get("ci_high"), v["note"], v["source"]])
 
-for name, sql in {
-  "sem_orders rows (811,935)": "SELECT COUNT(*) FROM sem_orders",
-  "total GMV (440,228,493)": "SELECT SUM(gmv_inr) FROM sem_orders",
-  "attributed GMV (24,289,200)": "SELECT SUM(attributed_gmv_inr) FROM sem_orders",
-  "sem_clicks rows (804,876)": "SELECT COUNT(*) FROM sem_clicks",
-  "converted clicks (42,243)": "SELECT COUNT(*) FROM sem_clicks WHERE is_converted",
-  "sem_impressions served (35,090,638)": "SELECT SUM(impressions) FROM sem_impressions",
-}.items():
-    print(name, "->", con.execute(sql).fetchone()[0])
+# ---------- checks (the script exits with an error if any fails) ----------
+failed = 0
+def check(name, sql, expected, tol=0.5):
+    global failed
+    got = con.execute(sql).fetchone()[0]
+    ok = got is not None and abs(float(got) - expected) <= tol
+    failed += (not ok)
+    print(f"{'PASS' if ok else 'FAIL'} | {name}: {got:,} (expected {expected:,})")
+
+print("--- row counts and totals reconcile to the star schema ---")
+check("sem_orders rows", "SELECT COUNT(*) FROM sem_orders", 811935, 0)
+check("sem_orders GMV", "SELECT SUM(gmv_inr) FROM sem_orders", 440228493)
+check("sem_orders GMV = fct_orders GMV", "SELECT (SELECT SUM(gmv_inr) FROM sem_orders) - (SELECT SUM(gmv_inr) FROM fct_orders)", 0, 0.01)
+check("attributed GMV (24h)", "SELECT SUM(attributed_gmv_inr) FROM sem_orders", 24289200)
+check("sem_clicks rows", "SELECT COUNT(*) FROM sem_clicks", 804876, 0)
+check("sem_clicks spend", "SELECT SUM(cost_inr) FROM sem_clicks", 7774394.02, 0.05)
+check("converted clicks (24h)", "SELECT COUNT(*) FROM sem_clicks WHERE is_converted", 42243, 0)
+check("sem_impressions served", "SELECT SUM(impressions) FROM sem_impressions", 35090638, 0)
+
+print("--- joins did not multiply rows ---")
+check("sem_orders duplicate order_id", "SELECT COUNT(*) - COUNT(DISTINCT order_id) FROM sem_orders", 0, 0)
+check("sem_clicks duplicate click_id", "SELECT COUNT(*) - COUNT(DISTINCT click_id) FROM sem_clicks", 0, 0)
+
+print("--- saved results are present (the analyst and dashboards read these keys) ---")
+needed = ["inc_roas", "inc_effect_pct", "inc_orders", "naive_roas_did_window", "replication_effect_pct",
+          "wk21_gmv_drop", "wk21_lost_gmv", "wk21_lost_gmv_topdown"]
+for k in needed:
+    ok = k in RESULTS
+    failed += (not ok)
+    print(f"{'PASS' if ok else 'FAIL'} | analysis_results has {k}")
+
+print("\nanalysis_results:")
+print(con.execute("SELECT metric_key, ROUND(estimate, 3) AS estimate, ROUND(ci_low, 3) AS ci_low, "
+                  "ROUND(ci_high, 3) AS ci_high, source FROM analysis_results ORDER BY 1").df().to_string(index=False))
 con.close()
+if failed:
+    sys.exit(f"\n{failed} check(s) FAILED")
+print("\nall checks passed")

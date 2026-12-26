@@ -175,7 +175,7 @@ def h_incremental(q):
         f"Incremental estimate: {est:,.2f}{unit} (95% CI {lo:,.2f} to {hi:,.2f}). {note}. "
         f"For comparison, naive ROAS in the same cities and weeks is 3.00x. The interval is wide "
         f"(only 9 cities), and the 3x claim is outside it. ROAS is revenue-based, not profit.",
-        est, sql)
+        round(float(est),2), sql)
 
 def h_lowest_week(q):
     flt = detect_filters(q)

@@ -3,7 +3,12 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 
-import duckdb, math, pandas as pd
+import duckdb, math, json, pandas as pd
+
+RES = {}
+def put(key, est, note):
+  RES[key] = {"estimate": round(float(est), 4), "ci_low": None, "ci_high": None,
+    "note": note, "source": "sql/m4_week21.py"}
 
 con = duckdb.connect("data/tomato.duckdb", read_only=True)
 
@@ -35,14 +40,19 @@ def decompose(label, df):
     print("=" * 70)
     print(f"1. GMV decomposition, week 20 -> 21: {label}")
     print(f"   GMV {G0:,.0f} -> {G1:,.0f}  (change {G1-G0:,.0f}, {G1/G0-1:+.2%})")
-    tot = 0
+    tot = 0; contrib ={}
     for k, (x0, x1) in f.items():
         c = L * math.log(x1 / x0)
         tot += c
+        contrib[k] = c
         print(f"   {k:24s} {x0:12.4f} -> {x1:12.4f}   contribution {c:12,.0f}")
     print(f"   {'sum of contributions':24s} {'':27s} {tot:12,.0f}")
+    return G1 - G0, contrib
 
-decompose("Kolkata", weekly("city = 'Kolkata'"))
+k_chg, k_contrib = decompose("Kolkata", weekly("city = 'Kolkata'"))
+put("wk21_gmv_drop", -k_chg, "Kolkata delivered GMV, week 20 to 21 (fall, positive number)")
+put("wk21_success_rate_contribution", -k_contrib["delivery success rate"],
+    "GMV decomposition: part of the fall due to the delivery success rate")
 decompose("other 8 cities", weekly("city <> 'Kolkata'"))
 
 # ---------- 2. Segments ----------
@@ -108,6 +118,7 @@ print(f"   baseline failure rate (other versions, same city+week): {base_fail:.4
 print(f"   7.4.0 attempts {att:,}, failed {failed:,}, expected failures at baseline {att*base_fail:,.0f}")
 print(f"   excess failures {excess:,.0f}; avg order value of failed orders {avg_val:,.1f}; delivered-given-not-failed {deliv_given_ok:.3f}")
 print(f"   BOTTOM-UP LOST GMV (before any retries): {lost:,.0f}")
+put("wk21_lost_gmv", lost, "Bottom-up: excess payment failures on Android 7.4.0 times order value")
 
 print("=" * 70); print("5b. Top-down sizing: Kolkata share of national delivered GMV")
 sh = con.execute("""
@@ -124,6 +135,8 @@ w21 = sh[sh.week_num == 21].iloc[0]
 short = (exp_share - w21.share) * w21.tot
 print(f"   expected share (wks 16-20 mean) {exp_share:.4f} (sd {sd:.4f}); week 21 share {w21.share:.4f}")
 print(f"   TOP-DOWN LOST GMV: {short:,.0f}   (+/- 2sd of normal share noise = {2*sd*w21.tot:,.0f})")
+put("wk21_lost_gmv_topdown", short, "Top-down: Kolkata's usual share of national GMV minus its week-21 share")
+put("wk21_lost_gmv_topdown_noise", 2 * sd * w21.tot, "Top-down: plus or minus 2 sd of normal share noise")
 
 # ---------- 6. Did failed customers retry? ----------
 run("6. Retry check: failed-payment customers who bought again within 60 min", """
@@ -137,5 +150,9 @@ SELECT CASE WHEN f.app_version='7.4.0' THEN '7.4.0 (Kolkata wk21)' ELSE 'all oth
 FROM stg_orders f
 WHERE f.status='payment_failed' AND f.customer_id IS NOT NULL
 GROUP BY 1""")
+
+with open("data/results_week21.json", "w") as f:
+  json.dump(RES, f, indent=2)
+print("\nsaved data/results_week21.json")
 
 con.close()

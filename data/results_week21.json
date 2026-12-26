@@ -1,0 +1,37 @@
+{
+  "wk21_gmv_drop": {
+    "estimate": 396176.0,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Kolkata delivered GMV, week 20 to 21 (fall, positive number)",
+    "source": "sql/m4_week21.py"
+  },
+  "wk21_success_rate_contribution": {
+    "estimate": 340526.1708,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "GMV decomposition: part of the fall due to the delivery success rate",
+    "source": "sql/m4_week21.py"
+  },
+  "wk21_lost_gmv": {
+    "estimate": 339658.8758,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Bottom-up: excess payment failures on Android 7.4.0 times order value",
+    "source": "sql/m4_week21.py"
+  },
+  "wk21_lost_gmv_topdown": {
+    "estimate": 362557.8245,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Top-down: Kolkata's usual share of national GMV minus its week-21 share",
+    "source": "sql/m4_week21.py"
+  },
+  "wk21_lost_gmv_topdown_noise": {
+    "estimate": 99124.0092,
+    "ci_low": null,
+    "ci_high": null,
+    "note": "Top-down: plus or minus 2 sd of normal share noise",
+    "source": "sql/m4_week21.py"
+  }
+}
