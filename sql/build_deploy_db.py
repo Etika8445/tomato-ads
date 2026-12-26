@@ -2,7 +2,7 @@ import duckdb, os
 
 SRC, DST = "data/tomato.duckdb", "data/tomato_deploy.duckdb"
 if os.path.exists(DST):
-    os.remove(DST)
+    os.remove(DST) 
 
 con = duckdb.connect(DST)
 con.execute(f"ATTACH '{SRC}' AS src (READ_ONLY)")
