@@ -1,64 +1,352 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Tomato Ads: ads team</title>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato Ads: Boost performance</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
 <style>
- body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f7;color:#222}
- header{background:#d9381e;color:#fff;padding:14px 24px} header a{color:#fff;margin-left:18px}
- main{max-width:1100px;margin:auto;padding:20px}
- .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
- .card{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px #0002}
- .big{font-size:26px;font-weight:700} .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
- @media(max-width:800px){.grid{grid-template-columns:1fr}} small{color:#666}
- input{width:75%;padding:8px} button{padding:8px 14px} pre{white-space:pre-wrap;background:#f0f0f0;padding:8px;border-radius:6px;font-size:12px}
+ :root{--red:#d9381e;--ink:#222;--mute:#6b6b6b;--bg:#f5f5f6;--line:#e3e3e6}
+ *{box-sizing:border-box} body{font-family:system-ui,Segoe UI,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+ header{background:var(--red);color:#fff;padding:12px 22px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px}
+ header b{font-size:18px} header a{color:#fff;opacity:.9;margin-left:auto}
+ nav{display:flex;gap:4px;flex-wrap:wrap} nav button{background:transparent;border:0;color:#fff;opacity:.8;padding:8px 12px;border-radius:6px;font-size:14px;cursor:pointer}
+ nav button.on{background:#fff;color:var(--red);opacity:1;font-weight:600}
+ .filters{background:#fff;border-bottom:1px solid var(--line);padding:10px 22px;position:sticky;top:0;z-index:5}
+ .frow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0}
+ .frow label{font-size:12px;color:var(--mute);margin-right:4px;min-width:54px;display:inline-block}
+ select,input[type=text]{padding:6px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px;background:#fff}
+ button.pre,button.rst{border:1px solid #ccc;background:#fff;border-radius:16px;padding:4px 11px;font-size:12px;cursor:pointer}
+ button.pre:hover{border-color:var(--red)} button.rst{color:var(--red);border-color:var(--red)}
+ .chip{border:1px solid #ccc;background:#fff;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;margin:2px 3px 2px 0}
+ .chip.on{background:var(--red);border-color:var(--red);color:#fff}
+ main{max-width:1180px;margin:auto;padding:16px 22px 40px}
+ .tab{display:none}.tab.on{display:block}
+ .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
+ .card{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 3px #0002}
+ .kpi small{color:var(--mute);font-size:12px}.kpi .big{font-size:23px;font-weight:700;margin:2px 0}
+ .kpi .d{font-size:12px;color:var(--mute)} .good{color:#1a7f37!important}.bad{color:#c62828!important}
+ .kpi.fixed{border:1px dashed var(--red)}
+ .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+ @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+ .cv{position:relative;height:290px} h3{margin:0 0 6px;font-size:15px} .hint{font-size:12px;color:var(--mute);margin:6px 0 0}
+ .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+ table{border-collapse:collapse;width:100%;font-size:13px} th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right}
+ th:first-child,td:first-child{text-align:left} th{color:var(--mute);font-weight:600}
+ pre{white-space:pre-wrap;background:#f0f0f2;padding:8px;border-radius:6px;font-size:12px;overflow-x:auto}
+ .note{background:#fff7e6;border:1px solid #f1d99b;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+ input.ask{width:min(620px,100%)} .ex{margin-top:8px}
+ #status{font-size:12px;color:var(--mute);margin-left:auto}
 </style></head><body>
-<header><b>Tomato Ads: Boost performance</b><a href="/static/restaurant.html">Restaurant view</a></header>
+<header>
+ <b>Tomato Ads: Boost performance</b>
+ <nav id="nav">
+  <button data-t="overview" class="on">Overview</button><button data-t="compare">Compare</button>
+  <button data-t="inc">Incrementality</button><button data-t="incident">Week-21 investigation</button>
+  <button data-t="alerts">Alerts</button><button data-t="ask">Ask the analyst</button>
+ </nav>
+ <a href="/static/restaurant.html">Restaurant view &rarr;</a>
+</header>
+
+<div class="filters" id="filters">
+ <div class="frow">
+  <span><label>Period</label>
+   <select id="month"></select>
+   <select id="wfrom"></select> to <select id="wto"></select></span>
+  <span id="presets"></span>
+  <button class="rst" id="reset">Reset all</button><span id="status"></span>
+ </div>
+ <div class="frow"><label>Cities</label><span id="cityChips"></span></div>
+ <div class="frow"><label>Cuisines</label><span id="cuisChips"></span></div>
+</div>
+
 <main>
-<div class="kpis" id="kpis"></div>
-<div class="grid">
- <div class="card"><b>Naive vs incremental ROAS</b><canvas id="roas"></canvas>
-  <small>Incremental = difference-in-differences, 95% CI in the text below.</small><div id="roastext"></div></div>
- <div class="card"><b>Weekly delivered orders: early vs late cities</b><canvas id="cohort"></canvas>
-  <small>Early cities launched in week 9, late cities in week 17.</small></div>
- <div class="card"><b>Kolkata weekly GMV and payment-failure rate</b><canvas id="kol"></canvas>
-  <small>Week 21: Android 7.4.0 UPI failures.</small></div>
- <div class="card"><b>CTR by city (served impressions)</b><canvas id="ctr"></canvas></div>
-</div>
-<div class="card" style="margin-top:14px"><b>Payment-failure alerts (backtest)</b>
- <div id="alerts"><small>loading...</small></div>
- <small>Rule: failure rate at least 3x the city's trailing 28-day rate, at least 8%, z of 4 or more, at least 30 attempts.</small>
-</div>
-<div class="card" style="margin-top:14px"><b>Ask the analyst</b><br><br>
- <input id="q" placeholder="e.g. What is the CTR in Mumbai?"> <button onclick="ask()">Ask</button>
- <div id="ans" style="margin-top:10px"></div><canvas id="achart" height="90"></canvas></div>
+<section class="tab on" id="tab-overview">
+ <p class="hint" id="scope" style="margin:0 0 8px"></p>
+ <div class="kpis" id="kpis"></div>
+ <div class="card" style="margin-top:12px">
+  <div class="row"><h3 id="trendTitle">Weekly trend</h3>
+   <span>Metric <select id="trendMetric"></select></span></div>
+  <div class="cv"><canvas id="trend"></canvas></div>
+  <p class="hint">Dashed lines: Boost launch in the 4 early cities (week 9) and the 5 late cities (week 17). Hover for the week's dates.</p>
+ </div>
+</section>
+
+<section class="tab" id="tab-compare">
+ <div class="card"><div class="row"><h3>Compare cities and cuisines</h3>
+  <span>Metric <select id="cmpMetric"></select></span></div>
+  <p class="hint">Uses the period above. Each chart ignores its own filter so every city or cuisine is shown; click a bar to add or remove it from the filter. Highlighted bars are the selected ones.</p>
+ </div>
+ <div class="grid2">
+  <div class="card"><h3>By city</h3><div class="cv"><canvas id="cmpCity"></canvas></div></div>
+  <div class="card"><h3>By cuisine</h3><div class="cv"><canvas id="cmpCuis"></canvas></div></div>
+ </div>
+</section>
+
+<section class="tab" id="tab-inc">
+ <div class="note">These results are fixed: they use all 9 cities over weeks 1-20, so the filters above do not apply here.</div>
+ <div class="grid2">
+  <div class="card"><h3>Naive vs incremental ROAS</h3><div class="cv"><canvas id="roas"></canvas></div>
+   <p class="hint" id="roasText"></p></div>
+  <div class="card"><div class="row"><h3>Early vs late cities: orders per city</h3>
+    <span><select id="cohortMode"><option value="index">Index (weeks 1-8 = 100)</option><option value="avg">Average orders per city</option></select></span></div>
+   <div class="cv"><canvas id="cohort"></canvas></div>
+   <p class="hint">Early cities (4) got Boost in week 9, late cities (5) in week 17. The extra growth of the early line over weeks 9-16 is the effect the method measures.</p></div>
+ </div>
+ <div class="card" style="margin-top:12px"><h3>Reading the result</h3><div id="incText"></div></div>
+</section>
+
+<section class="tab" id="tab-incident">
+ <div class="note">Fixed investigation of the week-21 dip in Kolkata (24-30 August). Filters above do not apply.</div>
+ <div class="card"><div id="incidentText"></div></div>
+ <div class="grid2">
+  <div class="card"><h3>Kolkata weekly GMV and payment-failure rate</h3><div class="cv"><canvas id="kolWeek"></canvas></div></div>
+  <div class="card"><h3>Daily payment-failure rate by app group (17 Aug - 6 Sep)</h3><div class="cv"><canvas id="kolDay"></canvas></div></div>
+ </div>
+ <div class="card" style="margin-top:12px"><h3>Week 21 in Kolkata: failures by payment method</h3><div id="payTable"></div></div>
+</section>
+
+<section class="tab" id="tab-alerts">
+ <div class="card"><h3>Payment-failure alerts (backtest)</h3><div id="alertTable"></div>
+  <p class="hint">Rule: failure rate at least 3x the city's trailing 28-day rate, at least 8%, z of 4 or more, at least 30 attempts and 10 failures, per day, city, platform and app version. A backtest on this data, not a live alerting system.</p></div>
+</section>
+
+<section class="tab" id="tab-ask">
+ <div class="card"><h3>Ask the analyst</h3>
+  <input class="ask" id="q" type="text" placeholder="e.g. What is the CTR in Mumbai?"> <button id="askBtn">Ask</button>
+  <div class="ex" id="examples"></div>
+  <div id="ans" style="margin-top:10px"></div>
+  <div class="cv" id="achartWrap" style="display:none;height:240px"><canvas id="achart"></canvas></div>
+ </div>
+</section>
 </main>
+
 <script>
-const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
-fetch('/api/dash/ads').then(r=>r.json()).then(d=>{
- const k=d.kpi, i=d.incremental;
- const naive=k.attributed_gmv/k.spend;
- const items=[['GMV',inr(k.gmv)],['Ad spend',inr(k.spend)],['CTR',(k.clicks/k.impressions*100).toFixed(2)+'%'],
-  ['Naive ROAS',naive.toFixed(2)+'x'],['Incremental ROAS',i.inc_roas.estimate.toFixed(2)+'x']];
- document.getElementById('kpis').innerHTML=items.map(x=>`<div class="card"><small>${x[0]}</small><div class="big">${x[1]}</div></div>`).join('');
- new Chart(roas,{type:'bar',data:{labels:['Naive (24h)','Incremental'],datasets:[{data:[naive,i.inc_roas.estimate],backgroundColor:['#999','#d9381e']}]},options:{plugins:{legend:{display:false}}}});
- document.getElementById('roastext').innerHTML=`<p>Incremental ROAS ${i.inc_roas.estimate.toFixed(2)}x (95% CI ${i.inc_roas.ci_low.toFixed(2)} to ${i.inc_roas.ci_high.toFixed(2)}). Revenue basis, not profit.</p>`;
- const wk=[...new Set(d.cohort.map(r=>r.week_num))];
- const ser=c=>wk.map(w=>(d.cohort.find(r=>r.week_num==w&&r.cohort==c)||{}).orders);
- new Chart(cohort,{type:'line',data:{labels:wk,datasets:[{label:'early (4 cities)',data:ser('early'),borderColor:'#d9381e'},{label:'late (5 cities)',data:ser('late'),borderColor:'#555'}]}});
- new Chart(kol,{type:'bar',data:{labels:d.kolkata.map(r=>r.week_num),datasets:[{label:'GMV',data:d.kolkata.map(r=>r.gmv),backgroundColor:'#bbb',yAxisID:'y'},{label:'payment failure rate',type:'line',data:d.kolkata.map(r=>r.fail_rate),borderColor:'#d9381e',yAxisID:'y1'}]},options:{scales:{y1:{position:'right',grid:{drawOnChartArea:false}}}}});
- new Chart(ctr,{type:'bar',data:{labels:d.ctr.map(r=>r.city),datasets:[{data:d.ctr.map(r=>r.ctr*100),backgroundColor:'#d9381e'}]},options:{plugins:{legend:{display:false}}}});
-});
-fetch('/api/dash/alerts').then(r=>r.json()).then(a=>{
- document.getElementById('alerts').innerHTML = a.length ?
-  '<table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align=left>Segment</th><th align=left>First alert</th><th>Days</th><th>Peak fail rate</th><th>Lost GMV</th></tr>'+
-  a.map(x=>`<tr><td>${x.city} / ${x.platform} ${x.app_version}</td><td>${x.first_day}</td><td align=center>${x.alert_days}</td><td align=center>${(x.peak_fail_rate*100).toFixed(0)}%</td><td align=center>${inr(x.lost_gmv_inr)}</td></tr>`).join('')+'</table>'
-  : 'No alerts.';
-});
-let ac;
-async function ask(){
- const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value})});
- const j=await r.json();
- document.getElementById('ans').innerHTML=`<p>${j.answer}</p><pre>${j.sql||'(no SQL run)'}</pre>`;
- if(ac)ac.destroy();
- if(j.chart)ac=new Chart(achart,{type:j.chart.type,data:{labels:j.chart.x,datasets:[{label:j.chart.metric,data:j.chart.y,backgroundColor:'#d9381e',borderColor:'#d9381e'}]}});
+const $=id=>document.getElementById(id);
+const CITIES=["Ahmedabad","Bengaluru","Chennai","Delhi","Hyderabad","Jaipur","Kolkata","Mumbai","Pune"];
+const CUIS=["Biryani","Chinese","Desserts","Healthy","North Indian","Pizza","South Indian","Street Food"];
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MAXW=26, RED="#d9381e", GREY="#b9b9bd";
+const wstart=n=>new Date(Date.UTC(2026,3,6+7*(n-1)));
+const wlabel=n=>{const d=wstart(n);return `W${n} (${d.getUTCDate()} ${MON[d.getUTCMonth()]})`};
+
+const METRICS={
+ gmv:{label:"GMV",f:"inr",pol:1}, orders:{label:"Delivered orders",f:"int",pol:1},
+ aov:{label:"Average order value",f:"inr0",pol:1}, spend:{label:"Ad spend",f:"inr",pol:0},
+ clicks:{label:"Clicks",f:"int",pol:0}, ctr:{label:"CTR (served impressions)",f:"pct",pol:1},
+ conv:{label:"Click-to-order conversion (24h)",f:"pct",pol:1}, naive_roas:{label:"Naive ROAS (24h)",f:"x",pol:1},
+ cpc:{label:"Average cost per click",f:"inr2",pol:0}, fail_rate:{label:"Payment-failure rate",f:"pct",pol:-1},
+ cancel_rate:{label:"Cancellation rate",f:"pct",pol:-1}
+};
+const KPI_ORDER=["gmv","orders","aov","spend","ctr","conv","naive_roas","fail_rate"];
+
+function inr(v){const a=Math.abs(v);if(a>=1e7)return"₹"+(v/1e7).toFixed(2)+" Cr";if(a>=1e5)return"₹"+(v/1e5).toFixed(2)+" L";return"₹"+Math.round(v).toLocaleString("en-IN")}
+function fmt(v,f){if(v==null||isNaN(v))return"–";
+ switch(f){case"inr":return inr(v);case"inr0":return"₹"+Math.round(v).toLocaleString("en-IN");case"inr2":return"₹"+v.toFixed(2);
+ case"int":return Math.round(v).toLocaleString("en-IN");case"pct":return(v*100).toFixed(2)+"%";case"x":return v.toFixed(2)+"x"}}
+function delta(cur,prev,m){
+ if(prev==null||cur==null)return{t:"",c:""};
+ let txt,diff;
+ if(m.f==="pct"){diff=(cur-prev)*100;txt=(diff>=0?"+":"")+diff.toFixed(2)+" pp"}
+ else{if(!prev)return{t:"",c:""};diff=(cur/prev-1)*100;txt=(diff>=0?"+":"")+diff.toFixed(1)+"%"}
+ const c=m.pol===0||Math.abs(diff)<0.005?"":((diff>0)===(m.pol>0)?"good":"bad");
+ return{t:(diff>=0?"▲ ":"▼ ")+txt,c};
 }
-document.getElementById('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+
+/* ---------------- state ---------------- */
+const S={from:1,to:MAXW,cities:new Set(),cuis:new Set()};
+let DATA=null, STATIC=null, tmr=null, ctl=null;
+
+function chips(id,list,set){
+ $(id).innerHTML=list.map(x=>`<button class="chip ${set.has(x)?"on":""}" data-v="${x}">${x}</button>`).join("");
+}
+$("cityChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;toggle(S.cities,b.dataset.v);};
+$("cuisChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;toggle(S.cuis,b.dataset.v);};
+function toggle(set,v){set.has(v)?set.delete(v):set.add(v);syncUI();refresh();}
+
+function buildSelectors(){
+ const opts=[...Array(MAXW)].map((_,i)=>`<option value="${i+1}">${wlabel(i+1)}</option>`).join("");
+ $("wfrom").innerHTML=opts;$("wto").innerHTML=opts;
+ const months={};for(let n=1;n<=MAXW;n++){const m=wstart(n).getUTCMonth();(months[m]=months[m]||[]).push(n)}
+ $("month").innerHTML='<option value="">Month…</option>'+Object.keys(months).map(m=>`<option value="${months[m][0]}-${months[m].at(-1)}">${MON[m]} (weeks starting in month)</option>`).join("");
+ const P=[["Full period",1,26],["Before Boost (W1-8)",1,8],["Early-city launch window (W9-16)",9,16],["Week 21",21,21],["Last 4 weeks",23,26]];
+ $("presets").innerHTML=P.map(p=>`<button class="pre" data-a="${p[1]}" data-b="${p[2]}">${p[0]}</button>`).join(" ");
+}
+$("presets").onclick=e=>{const b=e.target.closest(".pre");if(!b)return;S.from=+b.dataset.a;S.to=+b.dataset.b;syncUI();refresh();};
+$("month").onchange=e=>{if(!e.target.value)return;const[a,b]=e.target.value.split("-").map(Number);S.from=a;S.to=b;syncUI();refresh();};
+$("wfrom").onchange=e=>{S.from=+e.target.value;if(S.from>S.to)S.to=S.from;syncUI();refresh();};
+$("wto").onchange=e=>{S.to=+e.target.value;if(S.to<S.from)S.from=S.to;syncUI();refresh();};
+$("reset").onclick=()=>{S.from=1;S.to=MAXW;S.cities.clear();S.cuis.clear();syncUI();refresh();};
+
+function syncUI(){
+ $("wfrom").value=S.from;$("wto").value=S.to;$("month").value="";
+ chips("cityChips",CITIES,S.cities);chips("cuisChips",CUIS,S.cuis);
+ const p=new URLSearchParams();
+ if(S.from!==1||S.to!==MAXW)p.set("w",S.from+"-"+S.to);
+ if(S.cities.size)p.set("c",[...S.cities].join(","));if(S.cuis.size)p.set("u",[...S.cuis].join(","));
+ const tab=document.querySelector("#nav .on").dataset.t;if(tab!=="overview")p.set("tab",tab);
+ history.replaceState(null,"",p.toString()?"#"+p.toString():location.pathname);
+}
+function readHash(){
+ const p=new URLSearchParams(location.hash.slice(1));
+ if(p.get("w")){const[a,b]=p.get("w").split("-").map(Number);if(a>=1&&b<=MAXW&&a<=b){S.from=a;S.to=b}}
+ (p.get("c")||"").split(",").filter(x=>CITIES.includes(x)).forEach(x=>S.cities.add(x));
+ (p.get("u")||"").split(",").filter(x=>CUIS.includes(x)).forEach(x=>S.cuis.add(x));
+ return p.get("tab")||"overview";
+}
+
+/* ---------------- tabs ---------------- */
+function showTab(t){
+ document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+ document.querySelectorAll(".tab").forEach(s=>s.classList.toggle("on",s.id==="tab-"+t));
+ $("filters").style.display=(t==="overview"||t==="compare")?"block":"none";
+ syncUI();
+ if(t==="overview"||t==="compare")refresh();else if(STATIC)renderActive();else loadStatic();
+}
+$("nav").onclick=e=>{const b=e.target.closest("button");if(b)showTab(b.dataset.t)};
+
+/* ---------------- charts ---------------- */
+const charts={};
+function draw(id,cfg){if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),cfg)}
+const marks={id:"marks",afterDatasetsDraw(ch,_a,o){
+ if(!o||!o.list)return;const{ctx,chartArea:ca,scales:{x}}=ch;
+ o.list.forEach(m=>{const px=x.getPixelForValue(m.i);ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle=m.color||"#555";
+  ctx.beginPath();ctx.moveTo(px,ca.top);ctx.lineTo(px,ca.bottom);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=m.color||"#555";ctx.font="11px system-ui";ctx.fillText(m.label,px+4,ca.top+12);ctx.restore()})}};
+const ci={id:"ci",afterDatasetsDraw(ch,_a,o){
+ if(!o||o.lo==null)return;const{ctx,scales:{y}}=ch;const px=ch.getDatasetMeta(0).data[1].x;
+ const a=y.getPixelForValue(o.lo),b=y.getPixelForValue(o.hi);ctx.save();ctx.strokeStyle="#000";ctx.lineWidth=1.6;ctx.beginPath();
+ ctx.moveTo(px,a);ctx.lineTo(px,b);ctx.moveTo(px-9,a);ctx.lineTo(px+9,a);ctx.moveTo(px-9,b);ctx.lineTo(px+9,b);ctx.stroke();ctx.restore()}};
+
+/* ---------------- overview / compare ---------------- */
+function qs(){const p=new URLSearchParams({w_from:S.from,w_to:S.to});
+ if(S.cities.size)p.set("cities",[...S.cities].join(","));if(S.cuis.size)p.set("cuisines",[...S.cuis].join(","));return p}
+function refresh(){
+ const t=document.querySelector("#nav .on").dataset.t;if(t!=="overview"&&t!=="compare")return;
+ clearTimeout(tmr);tmr=setTimeout(async()=>{
+  if(ctl)ctl.abort();ctl=new AbortController();$("status").textContent="loading…";
+  try{const r=await fetch("/api/dash/ads?"+qs(),{signal:ctl.signal});if(!r.ok)throw new Error(r.status);
+   DATA=await r.json();$("status").textContent="";renderActive();}
+  catch(e){if(e.name!=="AbortError")$("status").textContent="could not load data ("+e.message+")"}
+ },150);
+}
+function scopeText(){
+ const w=S.from===S.to?wlabel(S.from):`${wlabel(S.from)} to ${wlabel(S.to)}`;
+ return w+" · "+(S.cities.size?[...S.cities].join(", "):"all cities")+" · "+(S.cuis.size?[...S.cuis].join(", "):"all cuisines");
+}
+function renderOverview(){
+ const k=DATA.kpi,p=DATA.prev;
+ let html=KPI_ORDER.map(key=>{const m=METRICS[key],d=delta(k[key],p&&p[key],m);
+  return`<div class="card kpi"><small>${m.label}</small><div class="big">${fmt(k[key],m.f)}</div><div class="d ${d.c}">${d.t||"&nbsp;"}</div></div>`}).join("");
+ const inc=STATIC&&STATIC.results.inc_roas;
+ html+=`<div class="card kpi fixed"><small>Incremental ROAS (all cities, fixed)</small><div class="big">${inc?inc.estimate.toFixed(2)+"x":"…"}</div><div class="d">${inc?`95% CI ${inc.ci_low.toFixed(2)} to ${inc.ci_high.toFixed(2)}`:""}</div></div>`;
+ $("kpis").innerHTML=html;
+ const pr=DATA.prev_range;
+ $("scope").textContent=scopeText()+(pr?` · change vs previous ${DATA.range[1]-DATA.range[0]+1} week(s) (${wlabel(pr[0])} to ${wlabel(pr[1])})`:" · no earlier period to compare with");
+ drawTrend();
+}
+function activeTab(){return document.querySelector("#nav .on").dataset.t}
+function renderActive(){
+ const t=activeTab();
+ if(t==="overview"&&DATA)renderOverview();
+ else if(t==="compare"&&DATA)renderCompare();
+ else if(t==="inc"&&STATIC)renderInc();
+ else if(t==="incident"&&STATIC)renderIncident();
+ else if(t==="alerts"&&STATIC)renderAlerts();
+}
+function drawTrend(){
+ const key=$("trendMetric").value,m=METRICS[key],w=DATA.weekly;
+ $("trendTitle").textContent=m.label+" by week";
+ const labels=w.map(r=>"W"+r.week),list=[];
+ [[9,"Early cities launch"],[17,"Late cities launch"]].forEach(([wk,l])=>{const i=w.findIndex(r=>r.week===wk);if(i>=0)list.push({i,label:l,color:"#777"})});
+ draw("trend",{type:"line",data:{labels,datasets:[{label:m.label,data:w.map(r=>r[key]),borderColor:RED,backgroundColor:RED,tension:.2,pointRadius:3,spanGaps:true}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},marks:{list},
+   tooltip:{callbacks:{title:i=>wlabel(w[i[0].dataIndex].week),label:c=>m.label+": "+fmt(c.parsed.y,m.f)}}},
+   scales:{y:{beginAtZero:m.f==="inr"||m.f==="int",ticks:{callback:v=>fmt(v,m.f)}}}},plugins:[marks]});
+}
+function drawCompare(id,rows,dim,set){
+ const key=$("cmpMetric").value,m=METRICS[key];
+ const r=[...rows].sort((a,b)=>(b[key]??-1)-(a[key]??-1));
+ draw(id,{type:"bar",data:{labels:r.map(x=>x.key),datasets:[{data:r.map(x=>x[key]),
+  backgroundColor:r.map(x=>set.size===0||set.has(x.key)?RED:GREY)}]},
+  options:{indexAxis:"y",maintainAspectRatio:false,onClick:(_e,els)=>{if(els.length)toggle(set,r[els[0].index].key)},
+   onHover:(e,els)=>{e.native.target.style.cursor=els.length?"pointer":"default"},
+   plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>m.label+": "+fmt(c.parsed.x,m.f)}}},
+   scales:{x:{ticks:{callback:v=>fmt(v,m.f)}}}}});
+}
+function renderCompare(){drawCompare("cmpCity",DATA.by_city,"city",S.cities);drawCompare("cmpCuis",DATA.by_cuisine,"cuisine",S.cuis)}
+$("trendMetric").onchange=()=>DATA&&drawTrend();
+$("cmpMetric").onchange=()=>DATA&&renderCompare();
+
+/* ---------------- fixed analyses ---------------- */
+async function loadStatic(){
+ if(!STATIC){try{STATIC=await (await fetch("/api/dash/ads/static")).json()}catch(e){return}}
+ renderActive();
+}
+function renderInc(){
+ const r=STATIC.results,inc=r.inc_roas,naive=r.naive_roas_did_window;if(!inc)return;
+ draw("roas",{type:"bar",data:{labels:["Naive (sales' view)","Incremental (DiD)"],datasets:[{data:[naive?naive.estimate:null,inc.estimate],backgroundColor:["#9a9a9a",RED]}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},ci:{lo:inc.ci_low,hi:inc.ci_high}},scales:{y:{suggestedMin:Math.min(-.3,inc.ci_low-.1),title:{display:true,text:"revenue / spend"}}}},plugins:[ci]});
+ $("roasText").textContent=`Incremental ROAS ${inc.estimate.toFixed(2)}x, 95% range ${inc.ci_low.toFixed(2)}x to ${inc.ci_high.toFixed(2)}x (black bar). Revenue basis, not profit.`;
+ drawCohort();
+ const e=r.inc_effect_pct,rep=r.replication_effect_pct,pp=r.perm_p_value;
+ $("incText").innerHTML=`<ul style="margin:0;padding-left:18px;line-height:1.6">
+  <li><b>Effect of Boost on orders:</b> ${e?`${e.estimate.toFixed(2)}% (95% CI ${e.ci_low.toFixed(2)}% to ${e.ci_high.toFixed(2)}%)`:"n/a"}. The interval includes zero, so a zero effect cannot be ruled out; a large effect can.</li>
+  ${pp?`<li><b>Permutation test p-value:</b> ${pp.estimate.toFixed(3)}: about ${(pp.estimate*100).toFixed(0)}% of random city labelings would show a gap this big by chance.</li>`:""}
+  ${rep?`<li><b>Second launch (replication):</b> ${rep.estimate.toFixed(2)}% (95% CI ${rep.ci_low.toFixed(2)}% to ${rep.ci_high.toFixed(2)}%), pointing the same way.</li>`:""}
+  <li><b>Naive vs incremental:</b> sales' ROAS counts every order that follows a click; only roughly 1 in 5 of those orders looks caused by the ad.</li>
+  <li><b>Limits:</b> only 9 cities; attribution is inferred; incremental ROAS is revenue, not profit.</li></ul>`;
+}
+function drawCohort(){
+ if(!STATIC)return;const c=STATIC.cohort,mode=$("cohortMode").value,labels=c.weeks.map(w=>"W"+w);
+ draw("cohort",{type:"line",data:{labels,datasets:[
+  {label:"Early cities (4)",data:c.early[mode],borderColor:RED,backgroundColor:RED,tension:.2,pointRadius:2},
+  {label:"Late cities (5)",data:c.late[mode],borderColor:"#555",backgroundColor:"#555",tension:.2,pointRadius:2}]},
+  options:{maintainAspectRatio:false,plugins:{marks:{list:[{i:8,label:"Early launch",color:RED},{i:16,label:"Late launch",color:"#555"}]}}},plugins:[marks]});
+}
+$("cohortMode").onchange=drawCohort;
+function renderIncident(){
+ const r=STATIC.results,g=k=>r[k]?Math.round(r[k].estimate).toLocaleString("en-IN"):"n/a";
+ $("incidentText").innerHTML=`<p style="margin:0;line-height:1.6">Kolkata GMV fell about <b>₹${g("wk21_gmv_drop")}</b> in week 21. Android app version <b>7.4.0</b> failed about 45% of orders (UPI 64%), against 1-2% on other versions in the same city on the same days. It began the day 7.4.0 shipped (24 Aug) and ended when 7.4.1 replaced it (30 Aug). Estimated lost GMV: <b>₹${g("wk21_lost_gmv")}</b> bottom-up, <b>₹${g("wk21_lost_gmv_topdown")}</b> top-down. Other cities and demand were flat. Engineering should confirm the code defect.</p>`;
+ const k=STATIC.kolkata_weekly;
+ draw("kolWeek",{data:{labels:k.map(r=>"W"+r.week_num),datasets:[
+  {type:"bar",label:"GMV",data:k.map(r=>r.gmv),backgroundColor:k.map(r=>r.week_num===21?RED:GREY),yAxisID:"y"},
+  {type:"line",label:"Payment-failure rate",data:k.map(r=>r.fail_rate),borderColor:"#111",pointRadius:2,yAxisID:"y1"}]},
+  options:{maintainAspectRatio:false,scales:{y:{ticks:{callback:v=>inr(v)}},y1:{position:"right",grid:{drawOnChartArea:false},ticks:{callback:v=>(v*100).toFixed(0)+"%"}}}}});
+ const days=[...new Set(STATIC.kolkata_daily.map(r=>r.d))].sort(),groups=[...new Set(STATIC.kolkata_daily.map(r=>r.grp))];
+ const col={"Android 7.4.0":RED,"Android 7.4.1":"#1a7f37","Android other versions":"#555","iOS and web":"#9a9a9a"};
+ draw("kolDay",{type:"line",data:{labels:days.map(d=>d.slice(5)),datasets:groups.map(gp=>({label:gp,borderColor:col[gp],backgroundColor:col[gp],pointRadius:2,spanGaps:false,
+  data:days.map(d=>{const x=STATIC.kolkata_daily.find(r=>r.d===d&&r.grp===gp);return x&&x.attempts?x.failed/x.attempts:null})}))},
+  options:{maintainAspectRatio:false,scales:{y:{ticks:{callback:v=>(v*100).toFixed(0)+"%"}}}}});
+ const rows=STATIC.kolkata_payment;
+ $("payTable").innerHTML="<table><tr><th>App group</th><th>Payment method</th><th>Attempts</th><th>Failed</th><th>Failure rate</th></tr>"+
+  rows.map(r=>`<tr><td>${r.grp}</td><td>${r.payment_method}</td><td>${r.attempts}</td><td>${r.failed}</td><td ${r.failed/r.attempts>.2?'class="bad"':""}>${(100*r.failed/r.attempts).toFixed(1)}%</td></tr>`).join("")+"</table>";
+}
+function renderAlerts(){
+ const a=STATIC.alerts;
+ $("alertTable").innerHTML=a.length?"<table><tr><th>Segment</th><th>First alert</th><th>Last alert</th><th>Alert days</th><th>Peak failure rate</th><th>Estimated lost GMV</th><th>After day 1</th></tr>"+
+  a.map(x=>`<tr><td>${x.city} / ${x.platform} ${x.app_version}</td><td>${x.first_day}</td><td>${x.last_day}</td><td>${x.alert_days}</td><td>${(x.peak_fail_rate*100).toFixed(0)}%</td><td>${inr(x.lost_gmv_inr)}</td><td>${inr(x.preventable_after_day1_inr)}</td></tr>`).join("")+"</table>":"No alerts in the backtest data.";
+}
+
+/* ---------------- ask the analyst ---------------- */
+const EX=["What was total ad spend?","CTR by city","Which cuisine converts clicks to orders best?","Compare GMV in week 21 vs week 20","What is the ROAS of Boost?","Why did GMV dip in Kolkata in week 21?","top 5 restaurants by ad spend"];
+$("examples").innerHTML=EX.map(x=>`<button class="chip">${x}</button>`).join("");
+$("examples").onclick=e=>{const b=e.target.closest(".chip");if(b){$("q").value=b.textContent;ask()}};
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter")ask()});$("askBtn").onclick=ask;
+async function ask(){
+ const question=$("q").value.trim();if(!question)return;$("ans").textContent="thinking…";
+ try{const r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question})});const j=await r.json();
+  $("ans").innerHTML="";const p=document.createElement("p");p.textContent=j.answer;const pre=document.createElement("pre");pre.textContent=j.sql||"(no SQL was run)";
+  $("ans").append(p,pre);
+  if(charts.achart){charts.achart.destroy();delete charts.achart}
+  if(j.chart){$("achartWrap").style.display="block";draw("achart",{type:j.chart.type,data:{labels:j.chart.x,datasets:[{label:j.chart.metric,data:j.chart.y,backgroundColor:RED,borderColor:RED}]},options:{maintainAspectRatio:false}})}
+  else $("achartWrap").style.display="none";
+ }catch(e){$("ans").textContent="Request failed: "+e.message}
+}
+
+/* ---------------- start ---------------- */
+$("trendMetric").innerHTML=Object.entries(METRICS).map(([k,m])=>`<option value="${k}">${m.label}</option>`).join("");
+$("cmpMetric").innerHTML=Object.entries(METRICS).map(([k,m])=>`<option value="${k}">${m.label}</option>`).join("");
+$("cmpMetric").value="naive_roas";
+buildSelectors();
+const startTab=readHash();syncUI();showTab(startTab);
+loadStatic();
 </script></body></html>
