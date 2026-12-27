@@ -2,8 +2,8 @@
  
 | | |
 |---|---|
-| **Live app (dashboards + analyst)** | https://YOUR-URL/ |
-| **Analyst API** | `POST https://YOUR-URL/api/ask` (interactive docs at `/docs`) |
+| **Live app (dashboards + analyst)** | https://tomato-ads-7esg.onrender.com/ |
+| **Analyst API** | `POST https://tomato-ads-7esg.onrender.com/api/ask` (interactive docs at `/docs`) |
 | **Executive readout (2 pages)** | [`docs/executive_readout.pdf`](docs/executive_readout.pdf) |
 | **Metric definitions and decisions** | [`docs/metric_definitions.md`](docs/metric_definitions.md) |
 | **Data dictionary** | [`docs/data_dictionary.md`](docs/data_dictionary.md) |
