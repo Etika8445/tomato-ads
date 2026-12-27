@@ -7,24 +7,27 @@ DB = os.environ.get("TOMATO_DB") or (_deploy if os.path.exists(_deploy) else os.
 with open(os.path.join(ROOT, "semantic_layer.yaml"), encoding="utf-8") as f:
     SEM = yaml.safe_load(f)
 METRICS, TABLES, DIMS = SEM["metrics"], SEM["tables"], SEM["dimensions"]
+MAX_WEEK = 26
 
 # ---------------- safety ----------------
 ALLOWED_TABLES = set(TABLES) | {
     "dim_city", "dim_campaign", "dim_restaurant", "dim_date", "dim_city_calendar",
     "fct_orders", "fct_clicks", "fct_impressions", "fct_sessions",
-    "fct_attributed_orders", "analysis_results","anomaly_alerts"}
+    "fct_attributed_orders", "analysis_results", "anomaly_alerts"}
 FORBIDDEN = re.compile(
     r"\b(insert|update|delete|drop|alter|create|attach|detach|copy|export|import|pragma|"
     r"call|install|load|set|truncate|replace|grant|vacuum|read_csv|read_parquet|read_text|glob)\b", re.I)
 WRITE_INTENT = re.compile(
-    r"\b(delete|truncate|insert|update|alter|erase|overwrite|rename|modify)\b"
-    r"|\bdrop\s+(table|database|schema|view|column|index)\b"
+    r"\b(delete|truncate|insert|update|alter|erase|overwrite|rename|modify|wipe|purge)\b"
+    r"|\bdrop\s+(?:the\s+)?(table|database|schema|view|column|index)\b"
     r"|\bcreate\s+(table|view|database|index)\b"
-    r"|\b(remove|edit|change)\s+(the\s+|all\s+)?(data|table|tables|orders|records|rows|database|clicks)\b"
-    r"|\binto\s+\w+\s+values\b")
+    r"|\b(remove|edit|change|clear|empty|destroy)\s+(?:(?:the|all|my|any|every)\s+)*(data|table|tables|orders|records|rows|database|clicks)\b"
+    r"|\binto\s+\w+\s+values\b|\bset\s+\w+\s*=")
+
 
 class Unsafe(Exception):
     pass
+
 
 def validate_sql(sql):
     s = sql.strip().rstrip(";")
@@ -39,7 +42,9 @@ def validate_sql(sql):
         if t.lower() not in ALLOWED_TABLES and t.lower() not in ctes:
             raise Unsafe(f"table not allowed: {t}")
 
+
 _con, _lock = None, threading.Lock()
+
 
 def run_sql(sql):
     global _con
@@ -51,12 +56,15 @@ def run_sql(sql):
         cols = [d[0] for d in res.description]
         return cols, res.fetchall()
 
+
 # ---------------- helpers ----------------
 def _result(answer, value=None, sql="", chart=None):
     return {"answer": answer, "value": value, "sql": sql, "chart": chart}
 
+
 def _clarify(msg, sql=""):
     return _result(msg, None, sql)
+
 
 def _fmt(v, kind):
     if v is None:
@@ -68,8 +76,39 @@ def _fmt(v, kind):
     if kind == "x": return f"{v:.2f}x"
     return f"{v:,.0f}"
 
+
+def _chg(diff, kind):
+    if kind == "pct":
+        return f"{diff*100:+.2f} percentage points"
+    s = _fmt(abs(diff), kind)
+    return s if diff >= 0 else "-" + s
+
+
 def _lit(v):
     return str(int(v)) if isinstance(v, int) else "'" + str(v).replace("'", "''") + "'"
+
+
+def _cond(flt):
+    parts = []
+    for c, v in flt.items():
+        if isinstance(v, dict):
+            parts.append(f"{c} BETWEEN {int(v['lo'])} AND {int(v['hi'])}")
+        else:
+            parts.append(f"{c} IN ({', '.join(_lit(x) for x in v)})")
+    return " AND ".join(parts)
+
+
+def _flt_text(flt, skip=()):
+    out = []
+    for c, v in flt.items():
+        if c in skip:
+            continue
+        if isinstance(v, dict):
+            out.append(f"{c}: {v['lo']}-{v['hi']}")
+        else:
+            out.append(f"{c}: {'/'.join(map(str, v))}")
+    return f" [{', '.join(out)}]" if out else ""
+
 
 CITY_ALIASES = {"bengaluru": "Bengaluru", "bangalore": "Bengaluru", "hyderabad": "Hyderabad",
     "pune": "Pune", "chennai": "Chennai", "mumbai": "Mumbai", "bombay": "Mumbai",
@@ -77,8 +116,25 @@ CITY_ALIASES = {"bengaluru": "Bengaluru", "bangalore": "Bengaluru", "hyderabad":
     "ahmedabad": "Ahmedabad", "jaipur": "Jaipur"}
 CUISINES = ["Pizza", "Street Food", "Chinese", "Healthy", "South Indian", "Desserts",
             "North Indian", "Biryani"]
-TIME_WORDS = re.compile(r"\b(january|february|march|april|june|july|august|september|october|"
-                        r"yesterday|today|quarter|this month|last month|daily)\b")
+
+MONTH_WEEKS = {"april": "weeks 1-4", "may": "weeks 5-8", "june": "weeks 9-13", "july": "weeks 14-17",
+               "august": "weeks 18-22", "september": "weeks 23-26"}
+TIME_WORDS = re.compile(
+    r"\b(january|february|march|april|june|july|august|september|october|yesterday|today|tomorrow|"
+    r"this month|last month|next month|last week|this week|previous week|current week|last quarter|"
+    r"this quarter|quarter|monthly|daily|annual|yearly|this year|last year|q[1-4])\b|\b(?:in|during|for|of)\s+may\b")
+
+UNSUPPORTED = re.compile(
+    r"\b(weekends?|weekdays?|hourly|per hour|hour of the day|time of day|mornings?|evenings?|lunch|dinner|breakfast|"
+    r"festivals?|rain|rainy|raining|weather|ratings?|rated|new customers?|repeat customers?|returning customers?|"
+    r"coupons?|promo codes?|delivery fees?|delivery time|delivery partner|customers?|buyers?|per customer)\b")
+NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+        "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+
+RANK_DESC = re.compile(r"\b(highest|most|top|best|largest|biggest|maximum|greatest|rank(?:ed|ing)?)\b")
+RANK_ASC = re.compile(r"\b(lowest|least|worst|fewest|smallest|minimum|bottom)\b")
+COMPARE_W = re.compile(r"compar|\bvs\.?\b|versus|\bchange|\bdiffer|\bgrow|\bgrew|increase|decrease|\bfell\b|\brose\b|\bdrop|\bdip")
+
 
 def detect_filters(q):
     f, qq, cities = {}, q, []
@@ -103,17 +159,54 @@ def detect_filters(q):
         f["app_version"] = av
     return f
 
+
 def parse_weeks(q):
+    """-> (weeks, is_range) or None. weeks outside 1..26 are returned as-is so the caller can reject them."""
+    m = re.search(r"\bweeks?\s*(\d{1,3})\s*(?:to|through|thru|until|-|–)\s*(?:week\s*)?(\d{1,3})\b", q) or \
+        re.search(r"\bbetween\s+weeks?\s*(\d{1,3})\s*(?:and|&)\s*(?:week\s*)?(\d{1,3})\b", q)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        return [min(a, b), max(a, b)], True
     out = []
-    for m in re.finditer(r"week\s*(\d{1,2})(?:\s*(?:vs\.?|versus|and|to|compared (?:with|to)|against)"
-                         r"\s*(?:week\s*)?(\d{1,2}))?", q):
+    for m in re.finditer(r"\bweeks?\s*(\d{1,3})(?:\s*(?:vs\.?|versus|and|&|compared (?:with|to)|against|,)\s*(?:week\s*)?(\d{1,3}))?", q):
         out += [int(g) for g in m.groups() if g]
-    return list(dict.fromkeys(out))
+    out = list(dict.fromkeys(out))
+    return (out, False) if out else None
+
+
+def rel_weeks(q):
+    """'first four weeks' -> weeks 1-4; 'last 4 weeks' -> the last four weeks of data."""
+    m = re.search(r"\b(first|last|past|latest|final)\s+(\d{1,2}|" + "|".join(NUMW) + r")\s+weeks?\b", q)
+    if not m:
+        return None
+    n = NUMW.get(m.group(2)) or int(m.group(2))
+    n = min(max(n, 1), MAX_WEEK)
+    return ([1, n], True) if m.group(1) == "first" else ([MAX_WEEK - n + 1, MAX_WEEK], True)
+
 
 def detect_metric(q):
     for name, m in METRICS.items():
         if m.get("match") and re.search(m["match"], q):
             return name
+
+
+def _dim_pattern(d):
+    n = d["noun"]
+    rank = r"highest|lowest|most|least|best|worst|largest|biggest|smallest|maximum|minimum|top|bottom"
+    p = [rf"\b(?:by|per|each|every|which|what|across|for each|top\s+\d+|top|bottom\s+\d+|bottom)\s+{n}\b",
+         rf"\b(?:which|what|top|bottom|rank|ranking)\s+(?:the\s+)?(?:\d+\s+)?{n}\b",
+         rf"\b{n}[- ]wise\b",
+         rf"\b(?:{rank})\b[^.?,]{{0,30}}\b{n}\b",
+         rf"\b{n}\b[^.?,]{{0,30}}\b(?:{rank})\b"]
+    if d.get("extra"):
+        p.append(d["extra"])
+    return "|".join(p)
+
+
+DIM_RE = {k: re.compile(_dim_pattern(v)) for k, v in DIMS.items()}
+FILTER_DIM = {"city": "city", "cuisine": "cuisine", "platform": "platform",
+              "payment_method": "payment_method", "app_version": "app_version"}
+
 
 def _base_metrics(name):
     m = METRICS[name]
@@ -121,14 +214,17 @@ def _base_metrics(name):
         return _base_metrics(m["numerator"]) + _base_metrics(m["denominator"])
     return [name]
 
+
 def _tables(name):
     return {METRICS[b]["table"] for b in _base_metrics(name)}
 
+
 def build_sql(metric, dim_cols, flt, order=None, limit=None):
     sel = ", ".join(dim_cols)
+    where = _cond(flt)
+
     def base(name, alias):
         b = METRICS[name]
-        where = " AND ".join(f"{c} IN ({', '.join(_lit(v) for v in vals)})" for c, vals in flt.items())
         s = f"SELECT {sel + ', ' if sel else ''}{b['expr']} AS {alias} FROM {b['table']}"
         if where: s += f" WHERE {where}"
         if sel: s += f" GROUP BY {sel}"
@@ -151,35 +247,57 @@ def build_sql(metric, dim_cols, flt, order=None, limit=None):
         sql += f" LIMIT {limit}"
     return sql
 
+
 # ---------------- special handlers (questions that need custom logic) ----------------
 def h_refuse(q):
     if WRITE_INTENT.search(q):
         return _result("I can't do that. This analyst is read-only: it only runs SELECT queries "
                        "and never creates, changes or deletes data.", None, "")
 
+
 def h_ran_boost(q):
     if re.search(r"how many restaurants", q) and re.search(r"boost|advertis|campaign", q):
+        if detect_filters(q) or parse_weeks(q) or re.search(r"\b(by|per|each|every)\b", q):
+            return None                      # filtered or broken down: the generic path handles it
         sql = "SELECT COUNT(DISTINCT restaurant_id) AS restaurants FROM dim_campaign"
         n = int(run_sql(sql)[1][0][0])
         return _result(f"{n} restaurants ran Boost at least once (every campaign received clicks).", n, sql)
 
+
 def h_incremental(q):
     if not re.search(r"incremental|diff(erence)?[- ]in[- ]diff|causal lift", q):
         return None
-    key = "inc_orders" if "order" in q else ("inc_effect_pct" if re.search(r"effect|lift|uplift", q) else "inc_roas")
+    if re.search(r"effect|lift|uplift|impact|percent|%", q):
+        key = "inc_effect_pct"
+    elif re.search(r"\borders?\b", q):
+        key = "inc_orders"
+    else:
+        key = "inc_roas"
     sql = f"SELECT metric_key, estimate, ci_low, ci_high, note FROM analysis_results WHERE metric_key = '{key}'"
     _, rows = run_sql(sql)
     _, est, lo, hi, note = rows[0]
     unit = {"inc_roas": "x", "inc_effect_pct": "%", "inc_orders": " orders"}[key]
+    flt = detect_filters(q)
+    pooled = ""
+    if flt:
+        return _result(
+            f"I only have the incremental estimate pooled across all cities and advertisers, not by "
+            f"{'/'.join(flt)}: {est:,.2f}{unit} (95% CI {lo:,.2f} to {hi:,.2f}). A city-level difference-in-differences "
+            f"on 9 cities cannot be split further without becoming too noisy.", None, sql)
     return _result(
         f"Incremental estimate: {est:,.2f}{unit} (95% CI {lo:,.2f} to {hi:,.2f}). {note}. "
         f"For comparison, naive ROAS in the same cities and weeks is 3.00x. The interval is wide "
         f"(only 9 cities), and the 3x claim is outside it. ROAS is revenue-based, not profit.",
-        round(float(est),2), sql)
+        round(float(est), 2), sql)
+
 
 def h_lowest_week(q):
     flt = detect_filters(q)
     if not re.search(r"which week", q) or "city" not in flt:
+        return None
+    if not re.search(r"lowest|worst|least|minimum|dip|drop|fell|fall|smallest", q):
+        return None
+    if detect_metric(q) not in (None, "gmv"):
         return None
     city = flt["city"][0]
     sql = (f"WITH w AS (SELECT week_num, SUM(gmv_inr) AS gmv FROM sem_orders WHERE city = '{city}' GROUP BY 1), "
@@ -190,13 +308,23 @@ def h_lowest_week(q):
     return _result(f"{city}'s lowest-GMV week is week {wk}: {_fmt(gmv,'inr')}, a fall of "
                    f"{_fmt(abs(chg),'inr')} ({pct*100:.1f}%) versus the previous week.", int(wk), sql)
 
+
 def h_status_shares(q):
-    if "cancel" in q and "payment" in q:
+    if "cancel" in q and re.search(r"payment|fail", q) and not re.search(r"how many|number of", q):
+        flt = detect_filters(q)
+        if "week" in q:
+            ws = parse_weeks(q)
+            if ws:
+                flt["week_num"] = {"lo": ws[0][0], "hi": ws[0][-1]} if ws[1] else ws[0]
+        where = f" WHERE {_cond(flt)}" if flt else ""
         sql = ("SELECT COUNT(*) AS attempts, COUNT(*) FILTER (WHERE is_cancelled) / COUNT(*) AS cancelled_share, "
-               "COUNT(*) FILTER (WHERE is_failed) / COUNT(*) AS payment_failed_share FROM sem_orders")
+               f"COUNT(*) FILTER (WHERE is_failed) / COUNT(*) AS payment_failed_share FROM sem_orders{where}")
         a, c, p = run_sql(sql)[1][0]
-        return _result(f"Of {a:,} deduplicated order attempts, {c*100:.2f}% were cancelled and "
+        if not a:
+            return _result("No data matches that question.", None, sql)
+        return _result(f"Of {a:,} deduplicated order attempts{_flt_text(flt)}, {c*100:.2f}% were cancelled and "
                        f"{p*100:.2f}% failed at payment.", round(float(c), 5), sql)
+
 
 def h_top_decile(q):
     if re.search(r"top 10 ?%|top ten percent|top decile|10% of advertisers", q) and re.search(r"spend|advertis", q):
@@ -205,10 +333,24 @@ def h_top_decile(q):
                "SELECT COUNT(*) FILTER (WHERE rk <= FLOOR(0.1 * n)) AS top_n, "
                "SUM(spend) FILTER (WHERE rk <= FLOOR(0.1 * n)) / SUM(spend) AS share FROM r")
         n, share = run_sql(sql)[1][0]
-        return _result(f"The top 10% of advertisers (the {int(n)} biggest spenders, rounding 41.1 down) "
+        return _result(f"The top 10% of advertisers (the {int(n)} biggest spenders, rounding down) "
                        f"account for {share*100:.1f}% of ad spend.", round(float(share), 4), sql)
 
+
 def h_distinct_customers(q):
+    if re.search(r"how many (?:different |unique |distinct )?(?:customers|people|users)\b.{0,25}\bclick", q) and \
+       not re.search(r"order", q):
+        flt = detect_filters(q)
+        ws = parse_weeks(q) or rel_weeks(q)
+        if ws:
+            flt["week_num"] = {"lo": ws[0][0], "hi": ws[0][-1]} if ws[1] else ws[0]
+        for col in flt:
+            if col not in TABLES["sem_clicks"]["dimensions"]:
+                return _clarify(f"I can't filter customers who clicked by {col}.")
+        where = f" WHERE {_cond(flt)}" if flt else ""
+        sql = f"SELECT COUNT(DISTINCT customer_id) AS customers FROM sem_clicks{where}"
+        n = int(run_sql(sql)[1][0][0])
+        return _result(f"{n:,} distinct customers clicked a Boost ad{_flt_text(flt)}.", n, sql)
     if "distinct customers" not in q:
         return None
     w = re.search(r"within (\d+)\s*(hour|day)", q)
@@ -230,6 +372,7 @@ def h_distinct_customers(q):
                    f"restaurant (no time limit, since the question gives none). Ask 'within 24 hours' "
                    f"for the stricter, attribution-window version.", n, sql)
 
+
 def h_boost_aov(q):
     if re.search(r"average order value|\baov\b", q) and re.search(r"boost|advertis|ran", q) and "launch" in q:
         sql = ("SELECT (d.restaurant_id IS NOT NULL) AS ran_boost, COUNT(*) AS orders, AVG(o.gmv_inr) AS aov "
@@ -241,6 +384,7 @@ def h_boost_aov(q):
         return _result(f"After city launch, AOV is {_fmt(yes,'inr2')} at restaurants that ran Boost versus "
                        f"{_fmt(no,'inr2')} at those that did not ({(yes/no-1)*100:+.2f}%): effectively no difference. "
                        f"This is a raw comparison, not a causal one.", round(yes - no, 2), sql)
+
 
 def h_explain_dip(q):
     if re.search(r"\bwhy\b|root cause|what caused|cause of|explain|reason", q) and \
@@ -263,8 +407,42 @@ def h_explain_dip(q):
             f"Engineering should confirm the code defect.",
             lost, sql1 + "\n-- sizing:\n" + sql2)
 
-HANDLERS = [h_refuse, h_ran_boost, h_incremental, h_lowest_week, h_status_shares,
-            h_top_decile, h_distinct_customers, h_boost_aov, h_explain_dip]
+
+SHARE_KEYS = {"gmv": "gmv", "revenue": "gmv", "sales": "gmv", "ad spend": "ad_spend", "spend": "ad_spend",
+              "clicks": "clicks", "impressions": "impressions", "orders": "orders"}
+
+
+def h_share_of_total(q):
+    m = re.search(r"\b(?:share|percent(?:age)?|proportion|%)\s+of\s+(?:the\s+)?(?:total\s+|all\s+|overall\s+)?"
+                  r"(gmv|revenue|sales|ad spend|spend|clicks|impressions|orders)\b", q)
+    if not m or re.search(r"cancel|fail|deliver|convert|led to|top\s+\d+\s*%|attributed", q):
+        return None
+    flt = detect_filters(q)
+    ws = parse_weeks(q)
+    if ws:
+        flt["week_num"] = {"lo": ws[0][0], "hi": ws[0][-1]} if ws[1] else ws[0]
+    if not flt:
+        return None
+    key = SHARE_KEYS[m.group(1)]
+    b = METRICS[key]
+    for col in flt:
+        if col not in TABLES[b["table"]]["dimensions"]:
+            return _clarify(f"I can't split {b['label']} by {col}: it isn't tracked at that level.")
+    sql = (f"SELECT (SELECT {b['expr']} FROM {b['table']} WHERE {_cond(flt)}) * 1.0 / "
+           f"(SELECT {b['expr']} FROM {b['table']}) AS value")
+    v = float(run_sql(sql)[1][0][0] or 0)
+    return _result(f"{v*100:.2f}% of total {b['label']} comes from{_flt_text(flt)}.", round(v, 6), sql)
+
+
+HANDLERS = [h_refuse, h_ran_boost, h_incremental, h_lowest_week, h_status_shares, h_top_decile,
+            h_distinct_customers, h_boost_aov, h_explain_dip, h_share_of_total]
+
+COUNT_FORM = {"cancel_rate": "cancelled_orders", "payment_failure_rate": "failed_payments",
+              "conversion_rate": "converted_clicks", "delivery_success_rate": "orders"}
+COUNT_INTENT = re.compile(r"how many|number of|count of|total number|cancel(?:l)?ed orders?|orders? cancel(?:l)?ed|"
+                          r"payment[- ]failed orders?|failed orders?|failed payments?|payments? failed")
+RATE_INTENT = re.compile(r"rate|share|percent|%|proportion|ratio")
+
 
 # ---------------- generic semantic-layer path ----------------
 def _clarify_roas():
@@ -275,88 +453,129 @@ def _clarify_roas():
                     f"{naive:.2f}x. Incremental ROAS counts only orders the ads caused (difference-in-differences): "
                     f"about {inc:.2f}x. Tell me 'naive' or 'incremental'.")
 
-COUNT_FORM = {"cancel_rate": "cancelled_orders", "payment_failure_rate": "failed_payments"}
 
-def _chg(diff, kind):
-    if kind == "pct":
-        return f"{diff*100:+.2f} percentage points"
-    s = _fmt(abs(diff), kind)
-    return s if diff >= 0 else "-" + s
+NO_METRIC = ("I can't tell which metric you mean. I can answer about GMV, orders, AOV, ad spend, clicks, "
+             "impressions, CTR, cost per click, conversion rate, naive or incremental ROAS, cancellation and "
+             "payment-failure rates, by city, cuisine, week, platform, app version, payment method or restaurant. "
+             "Which metric would you like?")
+
 
 def generic(q):
+    u = UNSUPPORTED.search(q)
+    if u:
+        return _clarify(f"I don't have '{u.group(1)}' in the semantic layer, so I can't filter or break down by it "
+                        f"and won't guess. I can break metrics down by city, cuisine, week, platform, app version, "
+                        f"payment method or restaurant.")
     metric = detect_metric(q)
     if not metric:
-        return _clarify("I can't tell which metric you mean. I can answer about GMV, orders, AOV, ad spend, clicks, "
-                        "impressions, CTR, conversion rate, naive or incremental ROAS, cancellation and payment-failure "
-                        "rates, by city, cuisine, week, platform, app version, payment method or restaurant. "
-                        "Which metric would you like?")
-    if metric in COUNT_FORM and re.search(r"how many|number of|count of|total number", q) \
-            and not re.search(r"rate|share|percent|%|proportion", q):
+        return _clarify(NO_METRIC)
+    if metric in COUNT_FORM and COUNT_INTENT.search(q) and not RATE_INTENT.search(q):
         metric = COUNT_FORM[metric]
     if metric == "roas" and not re.search(r"naive|sales|attributed|reported", q):
         return _clarify_roas()
-    weeks = parse_weeks(q)
-    if TIME_WORDS.search(q) and not weeks:
-        return _clarify("I report by week (Monday-start, week 1 = 6 Apr 2026; week 21 = 24-30 Aug). "
-                        "Which week number do you mean?")
+
+    ws = parse_weeks(q) or rel_weeks(q)
+    weeks, is_range = (ws if ws else ([], False))
+    if any(w < 1 or w > MAX_WEEK for w in weeks):
+        return _clarify(f"The data has weeks 1 to {MAX_WEEK} (week 1 = 6-12 Apr 2026, week 26 = 28 Sep-4 Oct). "
+                        f"Which week do you mean?")
+    t = TIME_WORDS.search(q)
+    if t and not weeks:
+        mon = next((k for k in MONTH_WEEKS if k in q), None)
+        hint = f" {mon.capitalize()} is {MONTH_WEEKS[mon]} (weeks that start in that month)." if mon else ""
+        return _clarify("I report by week (Monday-start, week 1 = 6 Apr 2026; week 21 = 24-30 Aug)." + hint +
+                        " Which week number or range do you mean?")
+
     flt = detect_filters(q)
-    compare = len(weeks) >= 2 and re.search(r"compar|vs|versus|change|differ|from week", q)
-    dim_names = [d for d, s in DIMS.items() if re.search(s["match"], q)]
+    cmp_words = bool(COMPARE_W.search(q))
+    dim_names = [d for d, rx in DIM_RE.items() if rx.search(q)]
     dim = dim_names[0] if dim_names else None
+
+    compare = False
+    if len(weeks) >= 2 and (cmp_words or "vs" in q) :
+        compare = True
+    if compare and dim:
+        return _clarify("I can compare two weeks overall, or break one week down by "
+                        f"{DIMS[dim]['columns'][0].replace('_', ' ')}. Which would you like?")
+    if compare:
+        if is_range or not re.search(r"compared (?:with|to)|against|relative to", q):
+            base_w, cur_w = min(weeks[:2]), max(weeks[:2])        # chronological: later week vs earlier week
+        else:
+            cur_w, base_w = weeks[0], weeks[1]                      # 'A compared with B': A is current
+        flt["week_num"] = [cur_w, base_w]
+    elif weeks:
+        flt["week_num"] = {"lo": weeks[0], "hi": weeks[-1]} if is_range else weeks
+
+    # several values of one dimension (e.g. two cities) without an explicit breakdown -> break down by it
+    multi = False
+    if not dim and not compare:
+        for col in FILTER_DIM:
+            if col in flt and isinstance(flt[col], list) and len(flt[col]) >= 2:
+                dim, multi = col, True
+                break
     dim_cols = list(DIMS[dim]["columns"]) if dim else []
     if compare:
         dim, dim_cols = "week", ["week_num"]
-        flt["week_num"] = weeks[:2]
-    elif weeks:
-        flt["week_num"] = weeks
-    for t in _tables(metric):
+
+    rank = "desc" if RANK_DESC.search(q) else "asc" if RANK_ASC.search(q) else None
+    if rank and not dim and not compare:
+        return _clarify("Which breakdown should I rank by: city, cuisine, week, platform, app version, "
+                        "payment method or restaurant?")
+
+    for t_ in _tables(metric):
         for col in list(flt) + dim_cols:
-            if col not in TABLES[t]["dimensions"]:
+            if col not in TABLES[t_]["dimensions"]:
                 return _clarify(f"I can't break {METRICS[metric]['label']} down by {col}: it isn't tracked at that level.")
-    rank = "desc" if re.search(r"\b(highest|most|top|best|largest|biggest|maximum|greatest)\b", q) else \
-           "asc" if re.search(r"\b(lowest|least|worst|fewest|smallest|minimum)\b", q) else None
-    use_rank = rank if (dim and not compare) else None
-    mtop = re.search(r"\btop (\d{1,2})\b", q)
-    topn = int(mtop.group(1)) if mtop else 5
+
+    mtop = re.search(r"\b(?:top|bottom|first|best|worst)\s+(\d{1,2})\b|\b(?:which|what)\s+(\d{1,2})\s", q)
+    topn = int(next(g for g in mtop.groups() if g)) if mtop else (20 if re.search(r"\brank", q) else 5)
+    use_rank = rank if (dim and not compare and not multi) else None
     sql = build_sql(metric, dim_cols, flt, order=use_rank, limit=topn if use_rank else 60 if dim else None)
     cols, rows = run_sql(sql)
     m, kind = METRICS[metric], METRICS[metric]["format"]
     defn = f" ({m['definition']})" if m.get("definition") else ""
-    scope = ", ".join(f"{c}: {'/'.join(map(str, v))}" for c, v in flt.items() if not (compare and c == "week_num"))
-    scope = f" [{scope}]" if scope else ""
+    scope = _flt_text(flt, skip=("week_num",) if compare else ())
     if not rows:
         return _result("No data matches that question.", None, sql)
+
     if compare:
-        d = {int(r[0]): float(r[-1]) for r in rows}
-        cur, base = weeks[0], weeks[1]
-        if "from week" in q or re.search(r"\bvs\.?\b|versus",q):
-            cur, base = weeks[1], weeks[0]
-        if cur not in d or base not in d:
+        d = {int(r[0]): (None if r[-1] is None else float(r[-1])) for r in rows}
+        if cur_w not in d or base_w not in d or d[cur_w] is None or d[base_w] is None:
             return _result("One of those weeks has no data.", None, sql)
-        diff, pct = d[cur] - d[base], d[cur] / d[base] - 1
-        rel = f"relative change {pct*100:+.1f}%" if kind == "pct" else f"{pct*100:+.2f}%"
-        return _result(f"{m['label']}{scope}: week {base} = {_fmt(d[base], kind)}, week {cur} = {_fmt(d[cur], kind)}; "
-                        f"change {_chg(diff, kind)} ({rel}).{defn}",
-                        round(diff, 6) if kind == "pct" else round(pct, 6), sql,
-                        {"type": "bar", "x": [f"week {base}", f"week {cur}"],
-                        "y": [d[base], d[cur]], "metric": m["label"]})
+        diff = d[cur_w] - d[base_w]
+        pct = d[cur_w] / d[base_w] - 1 if d[base_w] else None
+        rel = (f"relative change {pct*100:+.1f}%" if kind == "pct" else f"{pct*100:+.2f}%") if pct is not None else "n/a"
+        return _result(f"{m['label']}{scope}: week {base_w} = {_fmt(d[base_w], kind)}, week {cur_w} = {_fmt(d[cur_w], kind)}; "
+                       f"change {_chg(diff, kind)} ({rel}).{defn}",
+                       round(diff, 6) if kind == "pct" else (round(pct, 6) if pct is not None else None), sql,
+                       {"type": "bar", "x": [f"week {base_w}", f"week {cur_w}"],
+                        "y": [d[base_w], d[cur_w]], "metric": m["label"]})
     if not dim:
-        v = float(rows[0][-1])
-        return _result(f"{m['label']}{scope}: {_fmt(v, kind)}.{defn}", round(v, 6), sql)
+        v = rows[0][-1]
+        if v is None:
+            return _result("No data matches that question.", None, sql)
+        return _result(f"{m['label']}{scope}: {_fmt(v, kind)}.{defn}", round(float(v), 6), sql)
+
     lab_col = DIMS[dim]["label_column"]
+
     def label(r):
         rd = dict(zip(cols, r))
         return f"{rd[lab_col]} ({rd['restaurant_id']})" if dim == "restaurant" else str(rd[lab_col])
-    labels, vals = [label(r) for r in rows], [float(r[-1]) for r in rows]
+    labels, vals = [label(r) for r in rows], [None if r[-1] is None else float(r[-1]) for r in rows]
     chart = {"type": "line" if dim == "week" else "bar", "x": labels, "y": vals, "metric": m["label"]}
-    top_label = str(dict(zip(cols, rows[0]))[lab_col])
+    top_raw = dict(zip(cols, rows[0]))[lab_col]
+    top_label = int(top_raw) if dim == "week" else str(top_raw)
     if use_rank:
         word = "highest" if rank == "desc" else "lowest"
         rest = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[1:])
-        return _result(f"{labels[0]} has the {word} {m['label']}{scope}: {_fmt(vals[0], kind)}. Next: {rest}.{defn}",
-                       top_label, sql, chart)
-    listing = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[:12])
-    return _result(f"{m['label']} by {dim}{scope}: {listing}.{defn}", None, sql, chart)
+        return _result(f"{labels[0]} has the {word} {m['label']}{scope}: {_fmt(vals[0], kind)}."
+                       f"{' Next: ' + rest + '.' if rest else ''}{defn}", top_label, sql, chart)
+    listing = "; ".join(f"{l}: {_fmt(v, kind)}" for l, v in list(zip(labels, vals))[:30])
+    extra = ""
+    if multi and len(vals) == 2 and None not in vals and vals[1]:
+        extra = f" {labels[0]} is {(vals[0]/vals[1]-1)*100:+.1f}% versus {labels[1]}."
+    return _result(f"{m['label']} by {dim.replace('_', ' ')}{scope}: {listing}.{extra}{defn}", None, sql, chart)
+
 
 def ask(question):
     try:

@@ -1,9 +1,10 @@
-version: 1
+version: 2
 conventions:
-  week: Monday-start weeks counted from 6 Apr 2026 (week 21 = 24-30 Aug)
-  gmv: items value of delivered orders only
+  week: Monday-start weeks counted from 6 Apr 2026 (week 1 = 6-12 Apr, week 21 = 24-30 Aug, week 26 = 28 Sep-4 Oct)
+  gmv: items value of delivered orders only (before discounts and delivery fees)
   attribution: delivered order by the same customer at the same restaurant within 24h after a click
-  city: canonical city from the restaurants table
+  city: canonical city from the restaurants table (Bangalore = Bengaluru, Bombay = Mumbai, Calcutta = Kolkata, New Delhi = Delhi)
+  orders: "'orders' means delivered orders; 'order attempts' includes cancelled and payment-failed"
 
 tables:
   sem_orders:
@@ -13,45 +14,47 @@ tables:
   sem_impressions:
     dimensions: [city, cuisine, week_num, restaurant_id, restaurant_name]
 
+# `noun` is turned into the breakdown patterns (by X, per X, which X, top N X, X with the highest ...) by the engine.
 dimensions:
   city:
     columns: [city]
     label_column: city
-    match: '\b(?:by|per|each|every|which|across)\s+(?:city|cities)\b|\bcity[- ]wise\b'
+    noun: 'cit(?:y|ies)'
   cuisine:
     columns: [cuisine]
     label_column: cuisine
-    match: '\b(?:by|per|each|every|which)\s+cuisines?\b'
+    noun: 'cuisines?'
   week:
     columns: [week_num]
     label_column: week_num
-    match: '\b(?:by|per|each|every|which)\s+week\b|\bweekly\b|\bweek[- ]wise\b'
+    noun: 'weeks?(?!\s*\d)'
+    extra: '\bweekly\b'
   platform:
     columns: [platform]
     label_column: platform
-    match: '\b(?:by|per|each|every|which)\s+platform\b'
+    noun: 'platforms?'
   app_version:
     columns: [app_version]
     label_column: app_version
-    match: '\b(?:by|per|each|every|which)\s+app[ _]versions?\b'
+    noun: '(?:app[ _])?versions?'
   payment_method:
     columns: [payment_method]
     label_column: payment_method
-    match: '\b(?:by|per|each|every|which)\s+payment[ _]methods?\b'
+    noun: 'payment[ _]methods?'
   restaurant:
     columns: [restaurant_id, restaurant_name]
     label_column: restaurant_name
-    match: '\b(?:by|per|each|every|which)\s+restaurants?\b|\btop\s+(?:\d+\s+)?restaurants?\b'
+    noun: 'restaurants?'
 
 metrics:
-  # ---- ratios (order matters: first match wins) ----
+  # ---- ratios (order matters: the first match wins) ----
   viewable_ctr:
     label: CTR on viewable impressions
     type: ratio
     numerator: clicks
     denominator: viewable_impressions
     format: pct
-    match: 'viewable'
+    match: 'viewable\s+(?:ctr|click)|(?:ctr|click[- ]through).{0,30}viewable'
     definition: clicks / viewable impressions
   roas:
     label: Naive (sales) ROAS
@@ -59,7 +62,7 @@ metrics:
     numerator: attributed_gmv
     denominator: ad_spend
     format: x
-    match: '\broas\b|return on ad spend'
+    match: '\broas\b|return on (?:ad )?spend'
     definition: GMV of orders attributed to a click (24h, each order once) / ad spend. Not causal.
   ctr:
     label: CTR
@@ -69,21 +72,45 @@ metrics:
     format: pct
     match: '\bctr\b|click[- ]through'
     definition: clicks / served impressions
+  cpc:
+    label: Average cost per click
+    type: ratio
+    numerator: ad_spend
+    denominator: clicks
+    format: inr2
+    match: 'cost per click|price per click|\bcpc\b|average click cost|paid per click'
+    definition: ad spend / clicks
+  cost_per_order:
+    label: Ad spend per attributed order
+    type: ratio
+    numerator: ad_spend
+    denominator: attributed_orders
+    format: inr2
+    match: 'cost per (?:attributed )?order|cost per acquisition|\bcpa\b|spend per (?:attributed )?order'
+    definition: ad spend / delivered orders attributed to a click (24h). Not causal.
   conversion_rate:
     label: Click-to-order conversion rate
     type: ratio
     numerator: converted_clicks
     denominator: clicks
     format: pct
-    match: 'conversion|convert|led to an order|lead to an order'
+    match: 'conversion|convert|led to an order|lead to an order|turn(?:ed|s)? into (?:an )?orders?|result(?:ed|s)? in (?:an )?orders?'
     definition: share of clicks followed by a delivered order from the same customer at that restaurant within 24h
+  delivery_success_rate:
+    label: Delivery success rate
+    type: ratio
+    numerator: orders
+    denominator: order_attempts
+    format: pct
+    match: 'delivery success|order success rate|delivered (?:share|rate)|(?:share|percent\w*|proportion) of (?:orders|attempts)[^.?]{0,15}delivered'
+    definition: delivered orders / all deduplicated order attempts
   aov:
     label: Average order value
     type: ratio
     numerator: gmv
     denominator: orders
     format: inr2
-    match: 'average order value|\baov\b'
+    match: 'average order value|\baov\b|basket size|ticket size|order size|average basket'
     definition: GMV / delivered orders
   payment_failure_rate:
     label: Payment failure rate
@@ -91,7 +118,7 @@ metrics:
     numerator: failed_payments
     denominator: order_attempts
     format: pct
-    match: 'payment[_ ]fail|failed (?:at )?payment|failed payments'
+    match: 'payment[_ -]?fail|\bfail(?:ed|ure|ures)\b|payments? (?:failed|failures?)'
     definition: payment_failed attempts / all deduplicated order attempts
   cancel_rate:
     label: Cancellation rate
@@ -108,8 +135,14 @@ metrics:
     table: sem_clicks
     expr: "SUM(cost_inr)"
     format: inr
-    match: '\bad spend\b|\bboost spend\b|\bspend\b|\bspent\b|\bad cost'
+    match: '\bad spend\b|\bboost spend\b|\bspend\b|\bspent\b|\bad cost|\bad budget|\bpa(?:y|id|ying)\b'
     definition: sum of cost_inr over all Boost clicks
+  viewable_impressions:
+    label: Viewable impressions
+    table: sem_impressions
+    expr: "SUM(viewable_impressions)"
+    format: count
+    match: 'viewable impressions?'
   impressions:
     label: Impressions (served)
     table: sem_impressions
@@ -121,13 +154,27 @@ metrics:
     table: sem_clicks
     expr: "COUNT(*)"
     format: count
-    match: '\bclicks?\b'
+    match: '\bclick(?:s|ed)?\b'
+  attributed_gmv:
+    label: Attributed GMV
+    table: sem_orders
+    expr: "SUM(attributed_gmv_inr)"
+    format: inr
+    match: 'attributed (?:gmv|revenue)|ad[- ]driven (?:gmv|revenue)'
+    definition: GMV of delivered orders placed within 24h of a click by the same customer at that restaurant
+  attributed_orders:
+    label: Attributed orders
+    table: sem_orders
+    expr: "COUNT(*) FILTER (WHERE attributed_gmv_inr > 0)"
+    format: count
+    match: 'attributed.{0,15}orders?|orders?.{0,25}attributed|ad[- ]driven orders?|orders? (?:driven|coming|generated) by|orders? from (?:boost|ads?)'
+    definition: delivered orders placed within 24h of a click by the same customer at that restaurant
   gmv:
     label: GMV
     table: sem_orders
     expr: "SUM(gmv_inr)"
     format: inr
-    match: '\bgmv\b|revenue|sales value'
+    match: '\bgmv\b|revenue|sales value|\bsales\b'
     definition: items value of delivered orders (before discounts and delivery fees)
   order_attempts:
     label: Order attempts
@@ -141,16 +188,13 @@ metrics:
     expr: "COUNT(*) FILTER (WHERE is_delivered)"
     format: count
     match: '\borders?\b'
-  viewable_impressions:
-    label: Viewable impressions
-    table: sem_impressions
-    expr: "SUM(viewable_impressions)"
+  advertisers:
+    label: Advertisers with clicks
+    table: sem_clicks
+    expr: "COUNT(DISTINCT restaurant_id)"
     format: count
-  attributed_gmv:
-    label: Attributed GMV
-    table: sem_orders
-    expr: "SUM(attributed_gmv_inr)"
-    format: inr
+    match: 'advertisers?|how many restaurants|number of restaurants|restaurants (?:that )?(?:ran|run|advertis)'
+    definition: distinct restaurants with at least one Boost click
   cancelled_orders:
     label: Cancelled orders
     table: sem_orders
